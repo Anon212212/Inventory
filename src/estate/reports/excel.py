@@ -1,0 +1,162 @@
+"""Excel workbook: the working document presales hands over / iterates on."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Iterable
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from .. import catalog
+from ..findings import Finding
+from ..roadmap import HORIZON_LABELS, Roadmap
+
+HEADER_FILL = PatternFill("solid", fgColor="1F3864")
+HEADER_FONT = Font(color="FFFFFF", bold=True)
+SEV_FILL = {
+    "critical": PatternFill("solid", fgColor="C00000"),
+    "high": PatternFill("solid", fgColor="F4B084"),
+    "medium": PatternFill("solid", fgColor="FFE699"),
+    "low": PatternFill("solid", fgColor="DDEBF7"),
+    "info": PatternFill("solid", fgColor="EDEDED"),
+}
+WRAP = Alignment(wrap_text=True, vertical="top")
+
+
+def _sheet(wb: Workbook, title: str, headers: list[str], rows: Iterable[list[Any]], widths: dict[str, int] | None = None,
+           severity_col: str | None = None, money_cols: Iterable[str] = ()) -> None:
+    ws = wb.create_sheet(title[:31])
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.fill, cell.font = HEADER_FILL, HEADER_FONT
+    for r in rows:
+        ws.append([", ".join(map(str, v)) if isinstance(v, (list, tuple, set)) else v for v in r])
+    ws.freeze_panes = "A2"
+    if ws.max_row > 1:
+        ws.auto_filter.ref = ws.dimensions
+    money_idx = {headers.index(c) + 1 for c in money_cols if c in headers}
+    sev_idx = headers.index(severity_col) + 1 if severity_col in headers else None
+    for i, h in enumerate(headers, 1):
+        width = (widths or {}).get(h)
+        if width is None:
+            longest = max((len(str(c.value)) for c in ws[get_column_letter(i)][:200] if c.value is not None), default=10)
+            width = min(max(12, longest + 2), 60)
+        ws.column_dimensions[get_column_letter(i)].width = width
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = WRAP
+            if cell.column in money_idx and isinstance(cell.value, (int, float)):
+                cell.number_format = "#,##0.00"
+        if sev_idx:
+            c = row[sev_idx - 1]
+            c.fill = SEV_FILL.get(str(c.value), PatternFill())
+            if c.value == "critical":
+                c.font = Font(color="FFFFFF", bold=True)
+
+
+def build_workbook(path: Path, customer: str, currency: str, snapshot: dict[str, Any], findings: list[Finding]) -> Path:
+    rm = Roadmap(findings)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Summary"
+    tenant = snapshot.get("tenant") or {}
+    users = snapshot.get("users", [])
+    members = [u for u in users if u["user_type"] == "Member"]
+    licensed = [u for u in members if u.get("sku_ids")]
+    lines: list[tuple[str, Any]] = [
+        ("Estate discovery", customer),
+        ("Tenant", f"{tenant.get('name') or ''} ({tenant.get('default_domain') or tenant.get('id') or ''})"),
+        ("Collected", snapshot.get("collected_at")),
+        ("", ""),
+        ("Member accounts", len(members)),
+        ("Enabled members", sum(1 for u in members if u["enabled"])),
+        ("Licensed members", len(licensed)),
+        ("Guest accounts", sum(1 for u in users if u["user_type"] == "Guest")),
+        ("", ""),
+        (f"Identified monthly saving ({currency}, indicative)", rm.monthly_saving),
+        (f"Identified annual saving ({currency}, indicative)", rm.annual_saving),
+        ("", ""),
+    ]
+    ss = (snapshot.get("security") or {}).get("secure_score")
+    if ss and ss.get("max"):
+        lines.append(("Secure Score", f"{float(ss['current']):.0f} / {float(ss['max']):.0f} "
+                                      f"({100 * float(ss['current']) / float(ss['max']):.0f}%)"))
+    for area in ("Licensing", "Security", "AI"):
+        sev = rm.by_severity(area)
+        lines.append((f"{area} findings", " / ".join(f"{k}: {v}" for k, v in sev.items() if v) or "none"))
+    lines.append(("", ""))
+    lines.append(("Note", "Savings use indicative list prices unless prices.json overrides them, and may overlap "
+                          "between findings. Validate before quoting to the customer."))
+    for k, v in lines:
+        ws.append([k, v])
+    ws["A1"].font = Font(size=16, bold=True)
+    ws["B1"].font = Font(size=16, bold=True)
+    ws.column_dimensions["A"].width = 45
+    ws.column_dimensions["B"].width = 70
+    for row in ws.iter_rows(min_row=2):
+        row[0].font = Font(bold=True)
+        row[1].alignment = WRAP
+        if isinstance(row[1].value, float):
+            row[1].number_format = "#,##0"
+
+    _sheet(wb, "Roadmap",
+           ["Phase", "Recommendation", "Area", "Severity", "Effort", "Affected", f"Monthly saving ({currency})",
+            "Opportunity", "Finding"],
+           ([HORIZON_LABELS[h], f.recommendation, f.area, f.severity, f.effort, f.affected, f.monthly_saving,
+             f.opportunity, f"{f.id}: {f.title}"] for h, fs in rm.phases.items() for f in fs),
+           widths={"Recommendation": 70, "Finding": 45, "Opportunity": 30},
+           severity_col="Severity", money_cols=[f"Monthly saving ({currency})"])
+
+    _sheet(wb, "Findings",
+           ["ID", "Area", "Severity", "Title", "Summary", "Recommendation", "Phase", "Effort", "Affected",
+            f"Monthly saving ({currency})", f"Annual saving ({currency})"],
+           ([f.id, f.area, f.severity, f.title, f.summary, f.recommendation, f.horizon, f.effort, f.affected,
+             f.monthly_saving, f.annual_saving] for f in findings),
+           widths={"Title": 40, "Summary": 60, "Recommendation": 60},
+           severity_col="Severity", money_cols=[f"Monthly saving ({currency})", f"Annual saving ({currency})"])
+
+    _sheet(wb, "Opportunities", ["Opportunity", "Earliest phase", "Top severity", "Findings", f"Monthly saving ({currency})"],
+           ([o["opportunity"], o["horizon"], o["top_severity"], o["findings"], round(o["monthly_saving"], 2)]
+            for o in rm.opportunities()),
+           severity_col="Top severity", money_cols=[f"Monthly saving ({currency})"])
+
+    _sheet(wb, "Licences",
+           ["Licence", "Part number", "Status", "Purchased", "Assigned", "Unassigned", "Free?"],
+           ([s["name"], s["part_number"], s.get("capability_status"), s["enabled"], s["consumed"],
+             s["enabled"] - s["consumed"], catalog.is_free_sku(s["part_number"])]
+            for s in sorted(snapshot.get("skus", []), key=lambda s: -s["consumed"])))
+
+    sku_by_id = {s["sku_id"]: s["name"] for s in snapshot.get("skus", [])}
+    _sheet(wb, "Users",
+           ["UPN", "Display name", "Type", "Enabled", "Department", "Licences", "Last sign-in", "Created"],
+           ([u["upn"], u["display_name"], u["user_type"], u["enabled"], u.get("department"),
+             [sku_by_id.get(s, s) for s in u.get("sku_ids", [])], u.get("last_sign_in"), u.get("created")]
+            for u in users))
+
+    sec = snapshot.get("security") or {}
+    if sec.get("ca_policies"):
+        _sheet(wb, "Conditional Access",
+               ["Policy", "State", "All users", "All apps", "Requires MFA", "Blocks", "Legacy clients", "Excluded users"],
+               ([p["name"], p["state"], p["all_users"], p["all_apps"], p["requires_mfa"], p["blocks"],
+                 p["legacy_clients"], p["excluded_users"]] for p in sec["ca_policies"]))
+    ai_apps = (snapshot.get("ai") or {}).get("ai_apps") or []
+    if ai_apps:
+        _sheet(wb, "AI apps",
+               ["App", "Publisher", "Verified", "Matched", "Users consented", "Admin consented", "Added", "Scopes"],
+               ([a["name"], a.get("publisher"), a.get("verified_publisher"), a["matched"], a["consented_users"],
+                 a["admin_consented"], a.get("added"), a["scopes"]] for a in ai_apps),
+               widths={"Scopes": 60})
+
+    # One detail sheet per finding with item-level data.
+    for f in findings:
+        if not f.items:
+            continue
+        headers = list(dict.fromkeys(k for item in f.items for k in item))
+        _sheet(wb, f"{f.id} detail", headers, ([item.get(h) for h in headers] for item in f.items),
+               money_cols=[h for h in headers if "cost" in h or "price" in h])
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path

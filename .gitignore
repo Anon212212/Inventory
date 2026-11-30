@@ -1,0 +1,12 @@
+# Customer data never goes in git
+engagements/
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.env

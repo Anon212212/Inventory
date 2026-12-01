@@ -52,7 +52,7 @@ def list_cmd() -> None:
     for p in sorted(root.iterdir()):
         if (p / "engagement.json").exists():
             eng = Engagement(p)
-            status = "collected" if eng.has("m365.json") else "empty"
+            status = ", ".join(src for src in ("m365", "azure") if eng.has(f"{src}.json")) or "empty"
             click.echo(f"{p.name:30} {eng.customer:30} {status}")
 
 
@@ -90,11 +90,49 @@ def m365_collect(engagement: str, tenant: str, client_id: str | None, app_only: 
                + (f"; unavailable: {', '.join(gaps)}" if gaps else ""))
 
 
+@main.group()
+def azure() -> None:
+    """Azure discovery (Resource Graph, Advisor, Defender for Cloud, Cost Management)."""
+
+
+@azure.command("collect")
+@click.argument("engagement")
+@click.option("--tenant", required=True, help="Customer tenant ID or domain.")
+@click.option("--subscription", "subscriptions", multiple=True,
+              help="Limit to these subscription IDs/names (repeatable). Default: every subscription you can read.")
+@click.option("--cost-months", default=3, show_default=True, help="Full months of cost history to pull.")
+@click.option("--client-id", help="Your app registration's client ID (default: Azure CLI public client).")
+@click.option("--app-only", is_flag=True, help="Use client credentials (secret in ESTATE_CLIENT_SECRET); the app needs "
+              "Reader on the subscriptions.")
+def azure_collect(engagement: str, tenant: str, subscriptions: tuple[str, ...], cost_months: int,
+                  client_id: str | None, app_only: bool) -> None:
+    """Collect Azure inventory, cost, security and AI data (read-only, needs Reader)."""
+    from .auth import ARM_RESOURCE, azure_device_code_provider, client_credentials_provider
+    from .collectors.azure import AzureCollector
+    from .graph import ArmClient
+
+    eng = Engagement.open(engagement)
+    if app_only:
+        if not client_id:
+            raise click.UsageError("--app-only needs --client-id")
+        token = client_credentials_provider(tenant, client_id, resource=ARM_RESOURCE)
+    else:
+        token = azure_device_code_provider(tenant, client_id, echo=lambda m: click.secho(m, fg="green", bold=True))
+    collector = AzureCollector(ArmClient(token), raw_sink=lambda n, d: eng.write_json(f"raw/azure/{n}.json", d),
+                               log=click.echo, subscriptions=list(subscriptions), cost_months=cost_months)
+    click.echo(f"Collecting Azure from {tenant} ...")
+    snapshot = collector.collect()
+    eng.write_json("azure.json", snapshot)
+    gaps = [k for k, v in snapshot["sections"].items() if v["status"] != "ok"]
+    click.echo(f"Saved snapshot: {len(snapshot['subscriptions'])} subscriptions, {len(snapshot['vms'])} VMs"
+               + (f"; unavailable: {', '.join(gaps)}" if gaps else ""))
+
+
 @main.command()
 @click.argument("engagement")
 @click.option("--inactive-days", default=90, show_default=True, help="Days without sign-in to count as inactive.")
 def analyze(engagement: str, inactive_days: int) -> None:
-    """Run the rules over collected data."""
+    """Run the rules over all collected data (M365 and/or Azure)."""
     eng = Engagement.open(engagement)
     findings = pipeline.analyze(eng, inactive_days=inactive_days)
     _summary(eng, findings)
@@ -115,12 +153,13 @@ def report(engagement: str) -> None:
 @click.option("--name", default="Demo Customer", show_default=True)
 def demo(name: str) -> None:
     """Generate a synthetic engagement end-to-end (no tenant needed)."""
-    from .demo import build_snapshot
+    from .demo import build_azure_snapshot, build_snapshot
     try:
         eng = Engagement.create(name, currency="USD")
     except FileExistsError:
         eng = Engagement.open(name)
     eng.write_json("m365.json", build_snapshot())
+    eng.write_json("azure.json", build_azure_snapshot())
     findings = pipeline.analyze(eng)
     _summary(eng, findings)
     xlsx, md = pipeline.report(eng)

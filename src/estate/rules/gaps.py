@@ -23,25 +23,46 @@ _LABELS = {
     "ai_apps": "Third-party AI apps",
 }
 
+_AZURE_LABELS = {
+    "subscriptions": "Subscriptions",
+    "resource_summary": "Resource inventory",
+    "vms": "Virtual machines",
+    "unattached_disks": "Unattached disks",
+    "public_ips": "Public IPs",
+    "load_balancers": "Load balancers",
+    "app_service_plans": "App Service plans",
+    "nsg_rules": "Network security group rules",
+    "storage_accounts": "Storage accounts",
+    "backup": "Azure Backup protected items",
+    "advisor": "Azure Advisor recommendations",
+    "defender_score": "Defender for Cloud secure score",
+    "defender_assessments": "Defender for Cloud recommendations",
+    "defender_plans": "Defender for Cloud plans",
+    "ai_services": "Azure AI services",
+    "cost": "Cost Management data (CSP customers: ask the partner or use the partner portal export)",
+}
+
 
 def data_gaps(ctx: Context) -> list[Finding]:
-    items = [{"data": _LABELS.get(name, name), "reason": info.get("reason", "not collected")}
+    items = [{"source": "Microsoft 365", "data": _LABELS.get(name, name), "reason": info.get("reason", "not collected")}
              for name, info in ctx.snapshot.get("sections", {}).items() if info.get("status") != "ok"]
+    items += [{"source": "Azure", "data": _AZURE_LABELS.get(name, name), "reason": info.get("reason", "not collected")}
+              for name, info in ctx.azure.get("sections", {}).items() if info.get("status") != "ok"]
     usage = (ctx.snapshot.get("ai") or {}).get("copilot_usage")
     if usage and _usage_concealed(usage):
-        items.append({"data": "Copilot usage report",
+        items.append({"source": "Microsoft 365", "data": "Copilot usage report",
                       "reason": "User names are concealed in usage reports - turn off 'Display concealed user, group "
                                 "and site names' in the M365 admin centre (Settings > Org settings > Reports) to analyse."})
     if not items:
         return []
-    licence_gap = any(re.search(r"P1|licen", i["reason"], re.I) for i in items)
+    licence_gap = any(re.search(r"\bP1\b|premium licen", i["reason"], re.I) for i in items)
     return [Finding(
         id="GAP-001", area="Data gaps", title=f"{len(items)} data sources could not be assessed",
         severity="info",
         summary="Some checks were skipped because data was unavailable"
                 + (" - partly due to missing Entra ID P1/P2 licensing, itself a capability gap." if licence_gap else "."),
-        recommendation="Grant the missing read permissions (or have a Global Reader run the collection) and re-run "
-                       "`estate m365 collect` to complete the assessment.",
+        recommendation="Grant the missing read access (Global Reader for M365, Reader on all subscriptions or the root "
+                       "management group for Azure) and re-run the collection to complete the assessment.",
         horizon="Now", effort="Low", affected=len(items), items=items,
     )]
 

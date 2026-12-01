@@ -6,33 +6,48 @@ from typing import Any
 
 from ..findings import Finding
 from ..roadmap import HORIZON_LABELS, Roadmap
+from ..rules.azure import spend_summary
 from ..rules.util import money
 
 
-def build_markdown(customer: str, currency: str, snapshot: dict[str, Any], findings: list[Finding]) -> str:
+def build_markdown(customer: str, currency: str, snaps: dict[str, dict[str, Any]], findings: list[Finding]) -> str:
     rm = Roadmap(findings)
-    tenant = snapshot.get("tenant") or {}
-    users = snapshot.get("users", [])
-    members = [u for u in users if u["user_type"] == "Member"]
-    out = [
-        f"# Estate discovery - {customer}",
-        "",
-        f"Tenant: **{tenant.get('name') or '-'}** ({tenant.get('default_domain') or '-'}) · Collected {snapshot.get('collected_at')}",
-        "",
-        "## Headlines",
-        "",
-        f"- **{len(members)}** member accounts ({sum(1 for u in members if u['enabled'])} enabled, "
-        f"{sum(1 for u in members if u.get('sku_ids'))} licensed), "
-        f"**{sum(1 for u in users if u['user_type'] == 'Guest')}** guests",
-        f"- Indicative licence savings identified: **{money(rm.monthly_saving, currency)}/month** "
-        f"(**{money(rm.annual_saving, currency)}/year**)",
-    ]
-    ss = (snapshot.get("security") or {}).get("secure_score")
-    if ss and ss.get("max"):
-        out.append(f"- Microsoft Secure Score: **{100 * float(ss['current']) / float(ss['max']):.0f}%**")
+    m365, azure = snaps.get("m365"), snaps.get("azure")
+    out = [f"# Estate discovery - {customer}", ""]
+    scope = []
+    if m365:
+        tenant = m365.get("tenant") or {}
+        scope.append(f"Microsoft 365 tenant **{tenant.get('name') or '-'}** ({tenant.get('default_domain') or '-'})")
+    if azure:
+        scope.append(f"Azure: **{len(azure.get('subscriptions', []))}** subscriptions")
+    out += ["Scope: " + " · ".join(scope), "", "## Headlines", ""]
+
+    if m365:
+        users = m365.get("users", [])
+        members = [u for u in users if u["user_type"] == "Member"]
+        out.append(f"- **{len(members)}** M365 member accounts ({sum(1 for u in members if u['enabled'])} enabled, "
+                   f"{sum(1 for u in members if u.get('sku_ids'))} licensed), "
+                   f"**{sum(1 for u in users if u['user_type'] == 'Guest')}** guests")
+        ss = (m365.get("security") or {}).get("secure_score")
+        if ss and ss.get("max"):
+            out.append(f"- Microsoft Secure Score: **{100 * float(ss['current']) / float(ss['max']):.0f}%**")
+    if azure:
+        res = sum(r.get("count_", 0) for r in azure.get("resource_summary", []))
+        out.append(f"- **{res}** Azure resources, **{len(azure.get('vms', []))}** VMs")
+        spend = spend_summary(azure)
+        if spend:
+            out.append(f"- Azure spend: **{money(spend['monthly_average'], spend['currency'] or currency)}/month** average; "
+                       "top services " + ", ".join(s for s, _ in spend["top_services"][:3]))
+        scores = [s for s in azure.get("defender_scores", []) if s.get("max")]
+        if scores:
+            pct = 100 * sum(s["current"] for s in scores) / sum(s["max"] for s in scores)
+            out.append(f"- Defender for Cloud secure score: **{pct:.0f}%**")
+    out.append(f"- Indicative savings identified: **{money(rm.monthly_saving, currency)}/month** "
+               f"(**{money(rm.annual_saving, currency)}/year**)")
     crit = [f for f in findings if f.severity == "critical"]
     if crit:
         out.append(f"- **{len(crit)} critical** issues: " + "; ".join(f.title for f in crit))
+
     out += ["", "## Roadmap", ""]
     for h, fs in rm.phases.items():
         if not fs:
@@ -52,5 +67,5 @@ def build_markdown(customer: str, currency: str, snapshot: dict[str, Any], findi
     for f in findings:
         out += [f"### {f.id} · {f.title}", "", f"*{f.area} · {f.severity} · {f.horizon}*", "", f.summary, "",
                 f"**Recommendation:** {f.recommendation}", ""]
-    out += ["---", "_Savings use indicative list prices and may overlap between findings; validate before quoting._", ""]
+    out += ["---", "_Savings use indicative list prices or Azure Advisor estimates; validate before quoting._", ""]
     return "\n".join(out)

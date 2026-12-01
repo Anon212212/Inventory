@@ -9,6 +9,10 @@ Two modes:
 
 * App-only (client credentials) - the customer grants admin consent to your
   multi-tenant app registration; the secret is read from ESTATE_CLIENT_SECRET.
+
+For Azure the device-code flow uses the public Azure CLI client and asks for Azure
+Resource Manager access; the signed-in user needs Reader on the subscriptions (or a
+management group above them).
 """
 
 from __future__ import annotations
@@ -19,6 +23,11 @@ from typing import Callable
 import msal
 
 GRAPH_CLI_CLIENT_ID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"
+AZURE_CLI_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"  # public Azure CLI client, supports ARM device code
+
+GRAPH_RESOURCE = "https://graph.microsoft.com"
+ARM_RESOURCE = "https://management.azure.com"
+ARM_SCOPES = [f"{ARM_RESOURCE}/user_impersonation"]
 
 # Read-only delegated scopes needed by the M365 collector.
 DELEGATED_SCOPES = [
@@ -38,12 +47,14 @@ class AuthError(RuntimeError):
     pass
 
 
-def device_code_provider(tenant: str, client_id: str | None = None, echo: Callable[[str], None] = print) -> TokenProvider:
+def device_code_provider(tenant: str, client_id: str | None = None, echo: Callable[[str], None] = print,
+                         scopes: list[str] | None = None) -> TokenProvider:
+    """Device-code sign-in. Defaults to Graph read scopes; pass ARM_SCOPES (with the Azure CLI client) for Azure."""
     app = msal.PublicClientApplication(
         client_id or GRAPH_CLI_CLIENT_ID,
         authority=f"https://login.microsoftonline.com/{tenant}",
     )
-    scopes = [f"https://graph.microsoft.com/{s}" for s in DELEGATED_SCOPES]
+    scopes = scopes or [f"{GRAPH_RESOURCE}/{s}" for s in DELEGATED_SCOPES]
 
     def get_token() -> str:
         accounts = app.get_accounts()
@@ -63,7 +74,13 @@ def device_code_provider(tenant: str, client_id: str | None = None, echo: Callab
     return get_token
 
 
-def client_credentials_provider(tenant: str, client_id: str, secret: str | None = None) -> TokenProvider:
+def azure_device_code_provider(tenant: str, client_id: str | None = None,
+                               echo: Callable[[str], None] = print) -> TokenProvider:
+    return device_code_provider(tenant, client_id or AZURE_CLI_CLIENT_ID, echo, scopes=ARM_SCOPES)
+
+
+def client_credentials_provider(tenant: str, client_id: str, secret: str | None = None,
+                                resource: str = GRAPH_RESOURCE) -> TokenProvider:
     secret = secret or os.environ.get("ESTATE_CLIENT_SECRET")
     if not secret:
         raise AuthError("App-only mode needs a client secret in ESTATE_CLIENT_SECRET")
@@ -74,7 +91,7 @@ def client_credentials_provider(tenant: str, client_id: str, secret: str | None 
     )
 
     def get_token() -> str:
-        result = app.acquire_token_for_client(scopes=["https://graph.microsoft.com/.default"])
+        result = app.acquire_token_for_client(scopes=[f"{resource}/.default"])
         if "access_token" not in result:
             raise AuthError(f"Token request failed: {result.get('error_description', result.get('error'))}")
         return result["access_token"]

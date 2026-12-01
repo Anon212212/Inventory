@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable
 
@@ -11,11 +11,12 @@ from ..findings import Finding, sort_key
 
 @dataclass
 class Context:
-    snapshot: dict[str, Any]
+    snapshot: dict[str, Any]          # Microsoft 365 snapshot ({} if not collected)
     prices: dict[str, float]
     currency: str
     now: datetime
     inactive_days: int = 90
+    azure: dict[str, Any] = field(default_factory=dict)  # Azure snapshot ({} if not collected)
 
     @property
     def sku_by_id(self) -> dict[str, dict[str, Any]]:
@@ -24,13 +25,16 @@ class Context:
     def section_ok(self, name: str) -> bool:
         return self.snapshot.get("sections", {}).get(name, {}).get("status") == "ok"
 
+    def azure_ok(self, name: str) -> bool:
+        return self.azure.get("sections", {}).get(name, {}).get("status") == "ok"
+
 
 Rule = Callable[[Context], list[Finding]]
 
 
 def all_rules() -> list[Rule]:
-    from . import ai, gaps, licensing, security
-    return [*licensing.RULES, *security.RULES, *ai.RULES, *gaps.RULES]
+    from . import ai, azure, gaps, licensing, security
+    return [*licensing.RULES, *security.RULES, *ai.RULES, *azure.RULES, *gaps.RULES]
 
 
 def run_rules(ctx: Context, rules: list[Rule] | None = None) -> list[Finding]:

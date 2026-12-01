@@ -42,11 +42,25 @@ findings model, roadmap, Excel + Markdown reports, synthetic demo data, tests.
 - [ ] Exchange: mailbox sizes, forwarding rules to external domains, DMARC/SPF/DKIM on verified domains
 - [ ] Load full SKU name list from Microsoft's published CSV
 
-### Phase 2: Azure
-Azure Resource Graph inventory across subscriptions, Advisor recommendations, 3–6 months of Cost Management data,
-Defender for Cloud secure score, Azure Policy compliance.
-Findings: orphaned resources (disks, IPs, NICs), oversized/idle VMs, reservation/savings plan coverage,
-outdated SKUs, backup/DR gaps, public endpoints, Azure OpenAI / AI Foundry usage and governance.
+### Phase 2: Azure ✅ (first cut)
+`estate azure collect`: Resource Graph inventory, Advisor, Defender for Cloud (score, recommendations, plans),
+Cost Management (spend by service per month), Azure Backup coverage, AI services + model deployments.
+- Cost: Advisor waste, reservations vs savings plans (max, not sum), orphaned resources (deduped against Advisor),
+  stopped-not-deallocated VMs, deallocated VMs, Hybrid Benefit
+- Security: Defender score, missing Defender plans, internet-exposed management ports, storage hygiene
+- Resilience/lifecycle: VMs without backup, EOL operating systems, retired services
+- AI: exposed / key-auth AI services, AI footprint and models
+
+**Next steps for Phase 2:**
+- [ ] Test against a real subscription (start with a dev/test subscription)
+- [ ] Azure Policy compliance summary; management group / landing zone structure review
+- [ ] Tagging coverage (owner / cost centre / environment) and cost allocation readiness
+- [ ] SQL (PaaS + SQL on VMs): public access, Entra-only auth, AHB for SQL, TDE
+- [ ] Key Vault hygiene (expiring secrets/certs, purge protection)
+- [ ] Networking: hub-spoke detection, VNets without DDoS/firewall, private endpoint coverage
+- [ ] Azure OpenAI token usage & cost per deployment (Azure Monitor metrics)
+- [ ] VM utilisation from Azure Monitor where Advisor has no data
+- [ ] Arc-enabled servers (bridges into on-prem inventory)
 
 ### Phase 3: On-prem
 A collector run from a laptop/VM inside the customer network.

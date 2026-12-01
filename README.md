@@ -3,8 +3,9 @@
 A presales tool that inventories a customer's estate and turns what it finds into a prioritised
 **Now / Next / Later roadmap** with indicative savings and engagement opportunities.
 
-**Today (Phase 1):** Microsoft 365 / Entra ID: licensing, security posture and AI usage.
-**Coming:** Azure, on-prem (AD, vCenter, network), see [PLAN.md](PLAN.md).
+**Today:** Microsoft 365 / Entra ID (licensing, security, AI usage) and Azure (cost, security, resilience,
+lifecycle, AI services).
+**Coming:** on-prem (AD, vCenter, network), see [PLAN.md](PLAN.md).
 
 ## What it checks
 
@@ -13,6 +14,10 @@ A presales tool that inventories a customer's estate and turns what it finds int
 | **Licensing** | Unassigned paid licences · disabled accounts holding licences · licensed users inactive 90+ days or never signed in · duplicate/overlapping licences (e.g. EMS on top of M365 E3) · expiring subscriptions |
 | **Security** | Secure Score + top improvement actions · MFA enforced for all users (Security Defaults / Conditional Access) · legacy auth blocked · MFA registration coverage · admins without MFA · Global Admin count · report-only/disabled CA policies |
 | **AI** | Copilot licence adoption (idle licences) · Copilot-eligible users & readiness blockers · third-party AI apps connected via Entra ID (ChatGPT, Otter, Fireflies...) and what data they can read · whether users can consent to apps |
+| **Azure cost** | Advisor right-size/idle savings · reservation vs savings plan opportunity (not double counted) · orphaned disks, public IPs, empty App Service plans, unused load balancers · VMs stopped but still billing · Azure Hybrid Benefit not applied · 3-month spend by service |
+| **Azure security** | Defender for Cloud secure score + top recommendations · workloads with no Defender plan · RDP/SSH/DB ports open to the internet · storage accounts with anonymous access / HTTP / old TLS |
+| **Azure resilience & lifecycle** | VMs with no Azure Backup · end-of-life OS (Windows Server 2012/2016, CentOS 7, Ubuntu 18.04/20.04, RHEL 7...) · retired services (Basic IPs/load balancers, unmanaged disks, classic) |
+| **Azure AI** | Azure OpenAI / AI Services / AI Foundry / AI Search inventory and model deployments · public network access and API-key auth |
 | **Data gaps** | Anything that could not be collected (missing permission/licence) is reported, never silently skipped |
 
 Everything is **read-only**: the tool only issues Graph `GET` requests.
@@ -34,7 +39,7 @@ pip install -e .
 estate demo
 ```
 
-Builds a synthetic customer under `engagements/demo-customer/` and writes an Excel workbook and Markdown
+Builds a synthetic customer (M365 + Azure) under `engagements/demo-customer/` and writes an Excel workbook and Markdown
 summary to `engagements/demo-customer/reports/`.
 
 ## Run against a real tenant
@@ -63,6 +68,23 @@ permissions, admin consent).
 - If usage reports show hashed names, ask the customer to turn off *Settings → Org settings → Reports → Display concealed user, group and site names* in the M365 admin centre for the duration.
 - Copilot usage comes from the Graph **beta** reports endpoint.
 
+## Run against Azure
+
+```bash
+estate azure collect "Customer Name" --tenant customer.onmicrosoft.com
+estate analyze "Customer Name"
+estate report "Customer Name"
+```
+
+Uses a device-code sign-in with the public Azure CLI client. The signed-in account needs **Reader** on the
+subscriptions; Reader on the root management group is easiest, since it covers every subscription. Narrow
+the scope with `--subscription <id or name>` (repeatable), and change the cost history with `--cost-months 6`.
+
+- Uses Azure Resource Graph, so it's fast even on large estates, plus Advisor, Defender for Cloud and Cost Management. Read-only.
+- **CSP customers** usually can't see cost data in their own tenant. That shows up as a data gap; get spend from the partner instead.
+- `analyze` and `report` combine whatever has been collected (M365, Azure or both) into one roadmap.
+- App-only: `--app-only --client-id <id>` with `ESTATE_CLIENT_SECRET` set; the app's service principal needs Reader.
+
 ## Customer pricing
 
 Savings use indicative USD list prices (`src/estate/catalog.py`). Drop a `prices.json` into the engagement
@@ -79,7 +101,9 @@ engagements/<customer>/
   engagement.json      customer, currency
   prices.json          optional price overrides
   raw/m365/*.json      raw Graph responses (audit trail / re-analysis)
-  m365.json            normalised snapshot
+  raw/azure/*.json     raw Azure responses
+  m365.json            normalised M365 snapshot
+  azure.json           normalised Azure snapshot
   findings.json        rule output
   reports/             .xlsx workbook + .md summary
 ```

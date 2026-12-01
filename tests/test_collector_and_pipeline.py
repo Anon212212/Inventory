@@ -1,8 +1,8 @@
-from estate import pipeline
-from estate.collectors.m365 import M365Collector
-from estate.demo import build_snapshot
-from estate.engagement import Engagement
-from estate.graph import GraphError
+from eoin import pipeline
+from eoin.collectors.m365 import M365Collector
+from eoin.demo import build_snapshot
+from eoin.engagement import Engagement
+from eoin.graph import GraphError
 
 
 class FakeGraph:

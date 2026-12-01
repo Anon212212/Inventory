@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-from estate import catalog
-from estate.demo import build_snapshot
-from estate.rules import Context, run_rules
+from eoin import catalog
+from eoin.demo import build_snapshot
+from eoin.rules import Context, run_rules
 
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
 

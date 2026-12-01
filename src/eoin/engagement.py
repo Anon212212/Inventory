@@ -6,7 +6,7 @@ Layout:
         prices.json         optional per-customer price overrides {part_number: monthly}
         raw/m365/*.json     raw Graph responses (for audit / re-analysis)
         m365.json           normalised snapshot used by the rules
-        findings.json       output of `estate analyze`
+        findings.json       output of `eoin analyze`
         reports/            Excel workbook + Markdown summary
 """
 
@@ -24,7 +24,7 @@ from . import catalog
 
 
 def engagements_root() -> Path:
-    return Path(os.environ.get("ESTATE_HOME", "engagements")).resolve()
+    return Path(os.environ.get("EOIN_HOME") or os.environ.get("ESTATE_HOME") or "engagements").resolve()
 
 
 def slugify(name: str) -> str:
@@ -62,7 +62,7 @@ class Engagement:
             return cls(candidate.resolve())
         path = (root or engagements_root()) / slugify(name)
         if not (path / "engagement.json").exists():
-            raise FileNotFoundError(f"No engagement at {path}. Create it with: estate new \"{name}\"")
+            raise FileNotFoundError(f"No engagement at {path}. Create it with: eoin new \"{name}\"")
         return cls(path)
 
     # -- metadata -------------------------------------------------------------

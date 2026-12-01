@@ -14,7 +14,7 @@ from ..rules.util import money
 def build_markdown(customer: str, currency: str, snaps: dict[str, dict[str, Any]], findings: list[Finding]) -> str:
     rm = Roadmap(findings)
     m365, azure = snaps.get("m365"), snaps.get("azure")
-    out = [f"# Estate discovery - {customer}", ""]
+    out = [f"# EOIN review - {customer}", ""]
     scope = []
     if m365:
         tenant = m365.get("tenant") or {}

@@ -1,12 +1,12 @@
 from datetime import date, datetime, timezone
 
-from estate import azure_catalog as ac
-from estate.collectors.azure import AzureCollector
-from estate.demo import build_azure_snapshot
-from estate.engagement import Engagement
-from estate.graph import ApiError
-from estate import pipeline
-from estate.rules import Context, run_rules
+from eoin import azure_catalog as ac
+from eoin.collectors.azure import AzureCollector
+from eoin.demo import build_azure_snapshot
+from eoin.engagement import Engagement
+from eoin.graph import ApiError
+from eoin import pipeline
+from eoin.rules import Context, run_rules
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 SUB = "00000000-0000-0000-0000-000000000001"

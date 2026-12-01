@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 
-from estate import catalog, checklist, dnscheck
-from estate.collectors.m365 import M365Collector
-from estate.demo import build_snapshot
-from estate.graph import GraphError
-from estate.rules import Context, run_rules
+from eoin import catalog, checklist, dnscheck
+from eoin.collectors.m365 import M365Collector
+from eoin.demo import build_snapshot
+from eoin.graph import GraphError
+from eoin.rules import Context, run_rules
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 GA = catalog.GLOBAL_ADMIN_ROLE_TEMPLATE

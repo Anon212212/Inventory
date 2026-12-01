@@ -8,7 +8,7 @@ Two modes:
   beyond consent to that app. Tokens are kept in memory only.
 
 * App-only (client credentials) - the customer grants admin consent to your
-  multi-tenant app registration; the secret is read from ESTATE_CLIENT_SECRET.
+  multi-tenant app registration; the secret is read from EOIN_CLIENT_SECRET.
 
 For Azure the device-code flow uses the public Azure CLI client and asks for Azure
 Resource Manager access; the signed-in user needs Reader on the subscriptions (or a
@@ -87,9 +87,9 @@ def azure_device_code_provider(tenant: str, client_id: str | None = None,
 
 def client_credentials_provider(tenant: str, client_id: str, secret: str | None = None,
                                 resource: str = GRAPH_RESOURCE) -> TokenProvider:
-    secret = secret or os.environ.get("ESTATE_CLIENT_SECRET")
+    secret = secret or os.environ.get("EOIN_CLIENT_SECRET") or os.environ.get("ESTATE_CLIENT_SECRET")
     if not secret:
-        raise AuthError("App-only mode needs a client secret in ESTATE_CLIENT_SECRET")
+        raise AuthError("App-only mode needs a client secret in EOIN_CLIENT_SECRET")
     app = msal.ConfidentialClientApplication(
         client_id,
         authority=f"https://login.microsoftonline.com/{tenant}",

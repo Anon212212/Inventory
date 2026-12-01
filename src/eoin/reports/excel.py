@@ -58,7 +58,7 @@ def _sheet(wb: Workbook, title: str, headers: list[str], rows: Iterable[list[Any
 
 
 def _summary_lines(customer: str, currency: str, snaps: dict[str, dict[str, Any]], rm: Roadmap) -> list[tuple[str, Any]]:
-    lines: list[tuple[str, Any]] = [("Estate discovery", customer)]
+    lines: list[tuple[str, Any]] = [("EOIN review", customer)]
     m365, azure = snaps.get("m365"), snaps.get("azure")
     if m365:
         tenant = m365.get("tenant") or {}

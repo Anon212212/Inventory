@@ -28,9 +28,12 @@ def _summary(eng: Engagement, findings) -> None:
 @click.group()
 @click.version_option(__version__)
 def main() -> None:
-    """Presales estate discovery: inventory a customer estate and build a roadmap.
+    """EOIN - Environment, Objectives, Issues, Next steps.
 
-    Engagement folders live in ./engagements (override with ESTATE_HOME).
+    Presales discovery and client qualification: inventory the customer's estate, capture their objectives
+    and issues in a workshop, qualify the opportunity and present a roadmap.
+
+    Engagement folders live in ./engagements (override with EOIN_HOME).
     """
 
 
@@ -68,7 +71,7 @@ def m365() -> None:
 @click.argument("engagement")
 @click.option("--tenant", required=True, help="Customer tenant ID or domain (e.g. contoso.onmicrosoft.com).")
 @click.option("--client-id", help="Your app registration's client ID (default: Microsoft Graph Command Line Tools).")
-@click.option("--app-only", is_flag=True, help="Use client credentials (secret in ESTATE_CLIENT_SECRET) instead of "
+@click.option("--app-only", is_flag=True, help="Use client credentials (secret in EOIN_CLIENT_SECRET) instead of "
               "interactive device-code sign-in.")
 def m365_collect(engagement: str, tenant: str, client_id: str | None, app_only: bool) -> None:
     """Collect licensing, security and AI data from a tenant (read-only)."""
@@ -105,7 +108,7 @@ def azure() -> None:
               help="Limit to these subscription IDs/names (repeatable). Default: every subscription you can read.")
 @click.option("--cost-months", default=3, show_default=True, help="Full months of cost history to pull.")
 @click.option("--client-id", help="Your app registration's client ID (default: Azure CLI public client).")
-@click.option("--app-only", is_flag=True, help="Use client credentials (secret in ESTATE_CLIENT_SECRET); the app needs "
+@click.option("--app-only", is_flag=True, help="Use client credentials (secret in EOIN_CLIENT_SECRET); the app needs "
               "Reader on the subscriptions.")
 def azure_collect(engagement: str, tenant: str, subscriptions: tuple[str, ...], cost_months: int,
                   client_id: str | None, app_only: bool) -> None:
@@ -163,7 +166,7 @@ def config(engagement: str, industry, company, brand, template, currency) -> Non
 @click.argument("engagement")
 @click.option("--force", is_flag=True, help="Overwrite an existing questionnaire.xlsx.")
 def questionnaire(engagement: str, force: bool) -> None:
-    """Create the discovery workshop questionnaire (prefilled with detected data)."""
+    """Create the EOIN workshop questionnaire (E/O/I/N tabs, prefilled with detected data)."""
     from . import questionnaire as q
     eng = Engagement.open(engagement)
     path = eng.path / "questionnaire.xlsx"
@@ -171,7 +174,7 @@ def questionnaire(engagement: str, force: bool) -> None:
         raise click.ClickException(f"{path} already exists (use --force to overwrite - answers would be lost)")
     snaps = {src: eng.read_json(f"{src}.json") for src in pipeline.SOURCES if eng.has(f"{src}.json")}
     q.build(path, eng.customer, snaps, eng.meta)
-    click.echo(f"Questionnaire: {path}\nFill it in during the workshop, then run: estate import-questionnaire \"{engagement}\"")
+    click.echo(f"Questionnaire: {path}\nFill it in during the workshop, then run: eoin import-questionnaire \"{engagement}\"")
 
 
 @main.command("import-questionnaire")
@@ -183,7 +186,7 @@ def import_questionnaire(engagement: str, path: str | None) -> None:
     eng = Engagement.open(engagement)
     src = Path(path) if path else eng.path / "questionnaire.xlsx"
     if not src.exists():
-        raise click.ClickException(f"No questionnaire at {src}. Create one with: estate questionnaire \"{engagement}\"")
+        raise click.ClickException(f"No questionnaire at {src}. Create one with: eoin questionnaire \"{engagement}\"")
     disc = q.load(src)
     eng.write_json("discovery.json", disc)
     industry = disc["industry"].get("label")
@@ -196,7 +199,7 @@ def import_questionnaire(engagement: str, path: str | None) -> None:
 
 @main.command()
 @click.argument("engagement")
-@click.option("--company", help="Your company name for the presentation (or set with `estate config`).")
+@click.option("--company", help="Your company name for the presentation (or set with `eoin config`).")
 @click.option("--brand", help="Brand colour hex for the presentation, e.g. 0B5394.")
 @click.option("--template", type=click.Path(exists=True, dir_okay=False), help="Company PowerPoint template (.pptx).")
 def report(engagement: str, company: str | None, brand: str | None, template: str | None) -> None:
@@ -205,7 +208,31 @@ def report(engagement: str, company: str | None, brand: str | None, template: st
     pipeline.analyze(eng)
     xlsx, md, pptx = pipeline.report(eng, company=company, brand=brand.lstrip("#") if brand else None,
                                      template=Path(template) if template else None)
-    click.echo(f"Workbook:     {xlsx}\nSummary:      {md}\nPresentation: {pptx}")
+    click.echo(f"Workbook:      {xlsx}\nSummary:       {md}\nPresentation:  {pptx}\n"
+               f"Qualification: {eng.reports_dir / ('INTERNAL-' + eng.path.name + '-qualification.md')} (internal - not for the client)")
+
+
+@main.command()
+@click.argument("engagement")
+def qualify(engagement: str) -> None:
+    """Score the EOIN qualification checklist and list the questions still to ask (internal)."""
+    eng = Engagement.open(engagement)
+    if eng.has("m365.json") or eng.has("azure.json") or eng.has("discovery.json"):
+        pipeline.analyze(eng)
+    sc, path = pipeline.qualify(eng, snaps={src: eng.read_json(f"{src}.json") for src in pipeline.SOURCES
+                                            if eng.has(f"{src}.json")})
+    colour = lambda v: "green" if v >= 80 else "yellow" if v >= 50 else "red"  # noqa: E731
+    from .qualification import LETTERS
+    click.echo(f"\nEOIN qualification - {eng.customer}  (INTERNAL)\n")
+    for k, (name, question) in LETTERS.items():
+        v = sc.score(k)
+        click.echo(click.style(f"  {k}  {name:12} {v:3d}%  {sc.status(v)}", fg=colour(v), bold=True))
+        for c in sc.letter(k):
+            if not c.met:
+                click.echo(f"       - ask: {c.ask}")
+    v = sc.score()
+    click.echo(click.style(f"\n  Overall {v}% - {sc.status(v)}", fg=colour(v), bold=True))
+    click.echo(f"\nBrief: {path}")
 
 
 @main.command()
@@ -229,6 +256,7 @@ def demo(name: str) -> None:
     _summary(eng, findings)
     xlsx, md, pptx = pipeline.report(eng)
     click.echo(f"\nWorkbook:      {xlsx}\nSummary:       {md}\nPresentation:  {pptx}"
+               f"\nQualification: {eng.reports_dir / ('INTERNAL-' + eng.path.name + '-qualification.md')} (internal)"
                f"\nQuestionnaire: {eng.path / 'questionnaire.xlsx'} (blank, prefilled - demo answers are in discovery.json)")
 
 

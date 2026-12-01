@@ -1,4 +1,5 @@
-"""Discovery questionnaire: an Excel workbook filled in with the client during the workshop.
+"""EOIN qualification questionnaire: an Excel workbook filled in with the client during the workshop,
+organised as E (Environment), O (Objectives), I (Issues) and N (Next steps).
 
 `build()` creates it, prefilled with anything the tool already detected (DNS host, mail filter, senders,
 Azure, Microsoft licensing). `load()` reads it back into a dict saved as `discovery.json`, which feeds the
@@ -15,7 +16,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import industries, providers
+from . import catalog, industries, providers
 
 HEADER_FILL = PatternFill("solid", fgColor="1F3864")
 HEADER_FONT = Font(color="FFFFFF", bold=True)
@@ -24,17 +25,17 @@ WRAP = Alignment(wrap_text=True, vertical="top")
 
 QA_HEADERS = ["ID", "Question", "Answer", "Detected / prompt"]
 
-BUSINESS = [
-    ("BC-01", "Industry / sector", "Pick from the list or type your own"),
-    ("BC-02", "Number of staff (and expected growth)", ""),
-    ("BC-03", "Sites / offices and where people work (office, hybrid, field)", ""),
-    ("BC-04", "Key business systems (ERP, CRM, finance, practice/case management...)", ""),
-    ("BC-05", "Regulatory or compliance obligations (GDPR, NIS2, DORA, PCI DSS, ISO 27001, Cyber Essentials...)", ""),
-    ("BC-06", "Business priorities for the next 12-24 months", ""),
-    ("BC-07", "How is IT delivered today (internal team, MSP, hybrid)? Size of IT team", ""),
-    ("BC-08", "Financial year end / budget cycle and who signs off IT spend", ""),
-    ("BC-09", "Key stakeholders and decision makers", ""),
-    ("BC-10", "What would a successful outcome from this review look like?", ""),
+# E - Environment: what infrastructure / cloud setup do they have today?
+ENVIRONMENT = [
+    ("E-01", "Industry / sector", "Pick from the list or type your own"),
+    ("E-02", "Number of staff (and expected growth)", ""),
+    ("E-03", "Sites / offices and how people work (office, hybrid, field)", ""),
+    ("E-04", "Key business systems (ERP, CRM, finance, practice/case management...) and where they run", ""),
+    ("E-05", "How IT is delivered today (internal team, MSP, hybrid) and size of the IT team", ""),
+    ("E-06", "On-prem servers: how many, what hypervisor (VMware, Hyper-V), age, where hosted", ""),
+    ("E-07", "Cloud platforms in use (Azure, AWS, Google, key SaaS) and what runs there", ""),
+    ("E-08", "End-user devices: Windows / Mac / mobile, managed or not, typical age, standard build?", ""),
+    ("E-09", "Telephony and contact centre (on-prem PBX, Teams Phone, other)", ""),
 ]
 
 DNS = [
@@ -46,17 +47,33 @@ DNS = [
     ("DNS-06", "Website hosting - where, and who manages it?", ""),
 ]
 
-SECURITY = [
-    ("SQ-01", "Any security incidents or near misses in the last 24 months? What happened?", ""),
-    ("SQ-02", "Cyber insurance: insurer, renewal date, and controls they require", ""),
-    ("SQ-03", "Antivirus / EDR product on laptops and servers", ""),
-    ("SQ-04", "Backup solution(s) - what is backed up (incl. M365), and when was a restore last tested?", ""),
-    ("SQ-05", "Disaster recovery / business continuity plan - does one exist, when was it last tested?", ""),
-    ("SQ-06", "Who watches security alerts out of hours (internal, MSP, SOC/MDR, nobody)?", ""),
-    ("SQ-07", "Security awareness training and phishing simulation", ""),
-    ("SQ-08", "Remote access method (VPN, RDS/Citrix, Zero Trust, direct cloud)", ""),
-    ("SQ-09", "Password manager in use?", ""),
-    ("SQ-10", "Use of AI tools today (Copilot, ChatGPT, others) - sanctioned or not? Any AI policy?", ""),
+# O - Objectives: what business outcome are they trying to achieve?
+OBJECTIVES = [
+    ("O-01", "What business outcome are you trying to achieve?", ""),
+    ("O-02", "Business priorities for the next 12-24 months", ""),
+    ("O-03", "Why now - what is driving this (renewal, incident, audit, growth, insurance, new leadership)?", ""),
+    ("O-04", "How will you measure success?", ""),
+    ("O-05", "What happens if nothing changes?", ""),
+    ("O-06", "Growth plans: new sites, acquisitions, headcount, new services", ""),
+    ("O-07", "Ambitions for AI and data (Copilot, automation, reporting)", ""),
+    ("O-08", "What would a successful outcome from this review look like?", ""),
+]
+
+# I - Issues: technical bottlenecks and compliance risks
+ISSUES_QA = [
+    ("I-01", "Technical bottlenecks: what is slow, unreliable or blocking the business?", ""),
+    ("I-02", "Regulatory or compliance obligations (GDPR, NIS2, DORA, PCI DSS, ISO 27001, Cyber Essentials...)", ""),
+    ("I-03", "Known compliance gaps, audit findings or client security questionnaire pain", ""),
+    ("I-04", "Any security incidents or near misses in the last 24 months? What happened?", ""),
+    ("I-05", "Cyber insurance: insurer, renewal date, and controls they require", ""),
+    ("I-06", "Antivirus / EDR product on laptops and servers", ""),
+    ("I-07", "Backup solution(s) - what is backed up (incl. M365), and when was a restore last tested?", ""),
+    ("I-08", "Disaster recovery / business continuity plan - does one exist, when was it last tested?", ""),
+    ("I-09", "Who watches security alerts out of hours (internal, MSP, SOC/MDR, nobody)?", ""),
+    ("I-10", "Security awareness training and phishing simulation", ""),
+    ("I-11", "Remote access method (VPN, RDS/Citrix, Zero Trust, direct cloud)", ""),
+    ("I-12", "Password manager in use?", ""),
+    ("I-13", "Use of AI tools today (Copilot, ChatGPT, others) - sanctioned or not? Any AI policy?", ""),
 ]
 
 INDUSTRY_QA = [
@@ -64,6 +81,22 @@ INDUSTRY_QA = [
     ("IND-02", "Regulatory or customer requirements that are changing", ""),
     ("IND-03", "What are competitors or peers doing with technology / AI?", ""),
 ]
+
+# N - Next steps: decision makers and timeline (INTERNAL - qualification; budget/competition never go in the client deck)
+NEXT_STEPS = [
+    ("N-01", "Who makes the final decision (economic buyer) and who approves technically?", ""),
+    ("N-02", "Who else influences or is affected (finance, operations, partners, end users)?", ""),
+    ("N-03", "Target timeline and key dates (go-live, contract renewals, insurance renewal, audits, board meetings)", ""),
+    ("N-04", "Budget: is it allocated? Approximate range? Capex or opex?", ""),
+    ("N-05", "Financial year end / budget cycle and how spend gets approved", ""),
+    ("N-06", "Procurement process (direct award, tender, framework, legal / security review)", ""),
+    ("N-07", "Other options being considered (incumbent, other partners, doing nothing)", ""),
+    ("N-08", "Agreed next step - what, who and by when?", ""),
+]
+
+STAKEHOLDER_HEADERS = ["Name", "Role", "Influence (Decision maker/Approver/Influencer/User)", "What they care about",
+                       "Stance (Champion/Supportive/Neutral/Sceptical)", "Notes"]
+ACTION_HEADERS = ["Action", "Owner", "Due date", "Status"]
 
 PROVIDER_SERVICES = [
     "IT support / managed service provider", "Microsoft licensing partner (CSP / EA)", "Internet (ISP) - main site",
@@ -144,15 +177,22 @@ def detected_answers(snaps: dict[str, dict], meta: dict) -> tuple[dict[str, str]
         if senders:
             q["DNS-05"] = "Detected in SPF: " + ", ".join(senders) + " - confirm, and list any others"
     if meta.get("industry"):
-        q["BC-01"] = f"Recorded as: {meta['industry']}"
+        q["E-01"] = f"Recorded as: {meta['industry']}"
     if m365:
+        caps = catalog.capabilities(m365)
+        intune = ((m365.get("hardening") or {}).get("intune_devices"))
+        if intune:
+            q["E-08"] = f"Detected: {len(intune)} Intune-managed devices"
+        elif caps.get("intune"):
+            q["E-08"] = "Intune is licensed but no managed devices were found"
         members = [u for u in m365.get("users", []) if u["user_type"] == "Member" and u["enabled"]]
-        q["BC-02"] = f"Detected: {len(members)} enabled Microsoft 365 accounts"
+        q["E-02"] = f"Detected: {len(members)} enabled Microsoft 365 accounts"
         if (m365.get("tenant") or {}).get("directory_sync"):
-            q["BC-07"] = "Accounts sync from on-prem Active Directory - who manages the AD servers?"
+            q["E-06"] = "Accounts sync from on-prem Active Directory - who manages the AD servers?"
     if azure:
         subs = azure.get("subscriptions", [])
         offers = sorted({(s.get("offer") or "").split("_")[0] for s in subs if s.get("offer")})
+        q["E-07"] = f"Detected: Azure with {len(subs)} subscriptions, {len(azure.get('vms', []))} VMs"
         prov["Cloud hosting (Azure / AWS / other)"] = f"Azure detected: {len(subs)} subscriptions" + (
             f" ({', '.join(offers)})" if offers else "")
         if any("CSP" in (s.get("offer") or "").upper() for s in subs):
@@ -166,62 +206,65 @@ def build(path: Path, customer: str, snaps: dict[str, dict], meta: dict) -> Path
     ws = wb.active
     ws.title = "Start here"
     intro = [
-        [f"Discovery workshop - {customer}"],
+        [f"EOIN client qualification - {customer}"],
+        ["Environment  ·  Objectives  ·  Issues  ·  Next steps"],
         [],
         ["How to use this workbook"],
-        ["1. Work through the tabs with the client; type answers in the Answer column or the table rows."],
-        ["2. Grey italic text is what the discovery tool detected automatically - confirm or correct it."],
-        ["3. 'Challenges' captures broad pain points; 'Issue log' captures specific issues to fix (these become roadmap items)."],
-        ["4. Save, then run:  estate import-questionnaire \"" + customer + "\"  and  estate report \"" + customer + "\""],
+        ["1. Work through the E, O, I and N tabs with the client; type in the Answer column or the table rows."],
+        ["2. Grey italic text is what EOIN detected automatically - confirm or correct it."],
+        ["3. 'I - Issue log' items become roadmap items. 'N' tabs are internal qualification (budget, decision makers,"
+         " competition) and never appear in the client presentation."],
+        ["4. Save, then run:  eoin import-questionnaire \"" + customer + "\",  eoin qualify \"" + customer
+         + "\"  and  eoin report \"" + customer + "\""],
         [],
-        ["Tabs"],
-        ["Business context - who they are, priorities, compliance"],
-        ["Working well - what they like about IT today (keep it, build on it)"],
-        ["Challenges - what frustrates them or holds the business back"],
-        ["Providers - every third party, contract dates and satisfaction"],
-        ["Sites & network - ISP, bandwidth, backup links and firewalls per site"],
-        ["DNS & domains - where DNS lives, who controls it, who sends mail as them"],
-        ["Security & resilience - incidents, insurance, backup, DR, monitoring, AI use"],
-        ["Industry - sector challenges (tick the relevant talking points)"],
-        ["Issue log - specific issues raised, with impact and priority"],
+        ["E - Environment: what infrastructure and cloud setup do they have today?"],
+        ["      E - Environment, E - What works, E - Providers, E - Sites & network, E - DNS & domains"],
+        ["O - Objectives: what business outcome are they trying to achieve?"],
+        ["      O - Objectives"],
+        ["I - Issues: what technical bottlenecks or compliance risks exist?"],
+        ["      I - Issues, I - Challenges, I - Industry, I - Issue log"],
+        ["N - Next steps: who are the decision makers and what is the timeline?"],
+        ["      N - Next steps, N - Stakeholders, N - Actions   (internal)"],
     ]
     for r in intro:
         ws.append(r)
     ws["A1"].font = Font(size=16, bold=True)
-    ws["A3"].font = ws["A9"].font = Font(bold=True)
+    ws["A2"].font = Font(size=12, italic=True, color="595959")
+    for cell in ("A4", "A10", "A12", "A14", "A16"):
+        ws[cell].font = Font(bold=True)
     ws.column_dimensions["A"].width = 120
 
-    _qa_sheet(wb, "Business context", BUSINESS, q_det)
-    bc = wb["Business context"]
+    # E - Environment
+    _qa_sheet(wb, "E - Environment", ENVIRONMENT, q_det)
     labels = [v["label"] for v in industries.INDUSTRIES.values()] + ["Other"]
     dv = DataValidation(type="list", formula1='"' + ",".join(labels) + '"', allow_blank=True, showErrorMessage=False)
-    bc.add_data_validation(dv)
+    wb["E - Environment"].add_data_validation(dv)
     dv.add("C2")
-
-    wl = _table_sheet(wb, "Working well", LIST_HEADERS, [], [26, 80, 20], blank_rows=15)
+    wl = _table_sheet(wb, "E - What works", LIST_HEADERS, [], [26, 80, 20], blank_rows=15)
     _dropdown(wl, "A", AREAS)
-    ch = _table_sheet(wb, "Challenges", CHALLENGE_HEADERS, [], [26, 80, 16, 20], blank_rows=15)
-    _dropdown(ch, "A", AREAS)
-    _dropdown(ch, "C", ["High", "Medium", "Low"])
-
-    pv = _table_sheet(wb, "Providers", PROVIDER_HEADERS,
+    pv = _table_sheet(wb, "E - Providers", PROVIDER_HEADERS,
                       [[s, None, None, None, None, None, None, prov_det.get(s)] for s in PROVIDER_SERVICES],
                       [36, 24, 22, 14, 12, 12, 30, 44], blank_rows=6)
     _dropdown(pv, "F", ["1", "2", "3", "4", "5"])
     for row in pv.iter_rows(min_row=2):
         row[7].font = DETECTED_FONT
         row[3].number_format = "yyyy-mm-dd"
-
-    st = _table_sheet(wb, "Sites & network", SITE_HEADERS, [["Head office"] + [None] * (len(SITE_HEADERS) - 1)],
+    st = _table_sheet(wb, "E - Sites & network", SITE_HEADERS, [["Head office"] + [None] * (len(SITE_HEADERS) - 1)],
                       [18, 8, 18, 16, 12, 18, 16, 16, 14, 14, 18, 14, 30], blank_rows=8)
     for row in st.iter_rows(min_row=2):
         row[9].number_format = "yyyy-mm-dd"
+    _qa_sheet(wb, "E - DNS & domains", DNS, q_det)
 
-    _qa_sheet(wb, "DNS & domains", DNS, q_det)
-    _qa_sheet(wb, "Security & resilience", SECURITY, q_det)
+    # O - Objectives
+    _qa_sheet(wb, "O - Objectives", OBJECTIVES, q_det)
 
+    # I - Issues
+    _qa_sheet(wb, "I - Issues", ISSUES_QA, q_det)
+    ch = _table_sheet(wb, "I - Challenges", CHALLENGE_HEADERS, [], [26, 80, 16, 20], blank_rows=15)
+    _dropdown(ch, "A", AREAS)
+    _dropdown(ch, "C", ["High", "Medium", "Low"])
     label, points = industries.resolve(meta.get("industry"))
-    ind = wb.create_sheet("Industry")
+    ind = wb.create_sheet("I - Industry")
     ind.append(QA_HEADERS)
     for qid, question, hint in INDUSTRY_QA:
         ind.append([qid, question, None, hint or None])
@@ -241,14 +284,26 @@ def build(path: Path, customer: str, snaps: dict[str, dict], meta: dict) -> Path
     for row in ind.iter_rows(min_row=2):
         for c in row:
             c.alignment = WRAP
-
-    il = _table_sheet(wb, "Issue log", ISSUE_HEADERS, [], [5, 60, 24, 14, 14, 18, 12, 18, 12, 40], blank_rows=25)
+    il = _table_sheet(wb, "I - Issue log", ISSUE_HEADERS, [], [5, 60, 24, 14, 14, 18, 12, 18, 12, 40], blank_rows=25)
     _dropdown(il, "C", AREAS)
     _dropdown(il, "D", ["High", "Medium", "Low"])
     _dropdown(il, "E", ["High", "Medium", "Low"])
     _dropdown(il, "I", ["Open", "In progress", "Closed"])
     for row in il.iter_rows(min_row=2):
         row[6].number_format = "yyyy-mm-dd"
+
+    # N - Next steps (internal)
+    _qa_sheet(wb, "N - Next steps", NEXT_STEPS, q_det)
+    sh = _table_sheet(wb, "N - Stakeholders", STAKEHOLDER_HEADERS, [], [22, 24, 22, 40, 20, 30], blank_rows=12)
+    _dropdown(sh, "C", ["Decision maker", "Approver", "Influencer", "User"])
+    _dropdown(sh, "E", ["Champion", "Supportive", "Neutral", "Sceptical"])
+    ac = _table_sheet(wb, "N - Actions", ACTION_HEADERS, [], [60, 22, 14, 14], blank_rows=12)
+    _dropdown(ac, "D", ["Open", "Done"])
+    for row in ac.iter_rows(min_row=2):
+        row[2].number_format = "yyyy-mm-dd"
+    for title in wb.sheetnames:
+        letter = title[:1]
+        wb[title].sheet_properties.tabColor = {"E": "2E75B6", "O": "2E8B57", "I": "E46C0A", "N": "7030A0"}.get(letter)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
@@ -284,7 +339,7 @@ def load(path: Path) -> dict[str, Any]:
     wb = load_workbook(path, data_only=True)
     answers: dict[str, Any] = {}
     questions: dict[str, str] = {}
-    for title in ("Business context", "DNS & domains", "Security & resilience"):
+    for title in ("E - Environment", "E - DNS & domains", "O - Objectives", "I - Issues", "N - Next steps"):
         if title in wb.sheetnames:
             for r in _rows(wb[title], QA_HEADERS):
                 if r["ID"]:
@@ -309,15 +364,17 @@ def load(path: Path) -> dict[str, Any]:
         "source_file": path.name,
         "answers": answers,
         "questions": questions,
-        "working_well": table("Working well", LIST_HEADERS, "Description"),
-        "challenges": table("Challenges", CHALLENGE_HEADERS, "Description"),
-        "providers": table("Providers", PROVIDER_HEADERS, "Service", skip_prefilled="service"),
-        "sites": table("Sites & network", SITE_HEADERS, "Site", skip_prefilled="site"),
-        "issues": table("Issue log", ISSUE_HEADERS, "Issue"),
-        "industry": {"label": answers.get("BC-01"), "selected_points": [], "answers": {}},
+        "working_well": table("E - What works", LIST_HEADERS, "Description"),
+        "challenges": table("I - Challenges", CHALLENGE_HEADERS, "Description"),
+        "providers": table("E - Providers", PROVIDER_HEADERS, "Service", skip_prefilled="service"),
+        "sites": table("E - Sites & network", SITE_HEADERS, "Site", skip_prefilled="site"),
+        "issues": table("I - Issue log", ISSUE_HEADERS, "Issue"),
+        "stakeholders": table("N - Stakeholders", STAKEHOLDER_HEADERS, "Name"),
+        "actions": table("N - Actions", ACTION_HEADERS, "Action"),
+        "industry": {"label": answers.get("E-01"), "selected_points": [], "answers": {}},
     }
-    if "Industry" in wb.sheetnames:
-        ws = wb["Industry"]
+    if "I - Industry" in wb.sheetnames:
+        ws = wb["I - Industry"]
         rows = list(ws.iter_rows(values_only=True))
         for r in rows[1:]:
             if r and isinstance(r[0], str) and r[0].startswith("IND-"):

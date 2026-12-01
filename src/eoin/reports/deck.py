@@ -1,4 +1,6 @@
-"""Client-facing PowerPoint: what we heard, environment, findings, scorecard, roadmap, next steps.
+"""Client-facing EOIN PowerPoint, structured as Environment, Objectives, Issues and Next steps.
+
+Never includes internal qualification data (budget, competition, stakeholder stance) - see qualification.py.
 
 Built with python-pptx using native shapes, tables and charts so everything stays editable. Pass a
 company .pptx/.potx template to inherit its master, fonts and branding (the 'Blank' layout is used).
@@ -20,6 +22,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Inches, Pt
 
 from .. import catalog, checklist, industries, providers
+from ..qualification import LETTERS
 from ..findings import SEVERITIES, Finding
 from ..roadmap import HORIZON_LABELS, Roadmap
 from ..rules.azure import spend_summary
@@ -86,7 +89,7 @@ class Deck:
         self._fill(bar, self.brand)
         if subtitle:
             self.text(s, 0.5, 1.1, 12.3, 0.45, subtitle, 14, color="595959")
-        footer = f"{self.customer}  ·  IT estate review" + (f"  ·  {self.company}" if self.company else "")
+        footer = f"{self.customer}  ·  EOIN review" + (f"  ·  {self.company}" if self.company else "")
         self.text(s, 0.5, 7.05, 10, 0.3, footer, 9, color="7F7F7F")
         self.text(s, 12.2, 7.05, 0.7, 0.3, str(self.n), 9, color="7F7F7F", align=PP_ALIGN.RIGHT)
         if notes:
@@ -201,13 +204,20 @@ def build_deck(path: Path, customer: str, currency: str, snaps: dict[str, dict],
     actionable = [f for f in findings if f.area != "Data gaps"]
 
     _title(d, customer, company)
-    _agenda(d, bool(discovery), bool(m365))
-    _what_we_heard(d, discovery)
-    _industry(d, discovery, meta)
-    if discovery.get("answers"):
-        _business(d, discovery)
+    _agenda(d)
+
+    _divider(d, "E", ["Your environment at a glance", "Providers, connectivity and DNS"])
     _at_a_glance(d, m365, azure, currency, rm)
     _providers(d, discovery, m365, azure)
+
+    _divider(d, "O", ["Your objectives and priorities", "Industry context"])
+    _objectives(d, discovery)
+    _industry(d, discovery, meta)
+
+    issue_items = ["What we heard", "Key findings and top risks", "Savings opportunities"]
+    issue_items += (["Security hardening scorecard"] if m365 else []) + ["AI readiness", "Issue log"]
+    _divider(d, "I", issue_items)
+    _what_we_heard(d, discovery)
     if actionable:
         _findings_overview(d, rm, currency)
         _top_risks(d, actionable)
@@ -216,8 +226,11 @@ def build_deck(path: Path, customer: str, currency: str, snaps: dict[str, dict],
         _scorecard(d, findings, m365)
     _ai(d, findings)
     _issue_log(d, discovery, findings)
+
+    _divider(d, "N", ["Roadmap: now, next, later", "How we can help", "Agreed next steps and timeline"])
     _roadmap(d, rm)
     _next_steps(d, rm, currency)
+    _agreed_actions(d, discovery)
     _appendix(d, snaps, findings, discovery)
     return d.save(path)
 
@@ -230,35 +243,42 @@ def _title(d: Deck, customer: str, company: str | None) -> None:
     band = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, d.y(2.2), d.W, d.y(2.6))
     d._fill(band, d.brand)
     d.text(s, 0.8, 2.45, 11.5, 1.0, customer, 40, bold=True, color="FFFFFF")
-    d.text(s, 0.8, 3.45, 11.5, 0.6, "IT estate review & roadmap", 24, color="FFFFFF")
+    d.text(s, 0.8, 3.45, 11.5, 0.6, "EOIN review: Environment · Objectives · Issues · Next steps", 22, color="FFFFFF")
     d.text(s, 0.8, 4.05, 11.5, 0.5, date.today().strftime("%d %B %Y"), 14, color="D9D9D9")
     if company:
         d.text(s, 0.8, 5.4, 11.5, 0.5, f"Prepared by {company}", 16, color="595959")
     d.text(s, 0.8, 6.7, 11.5, 0.4, "Confidential - prepared for " + customer, 10, color="7F7F7F")
 
 
-def _agenda(d: Deck, has_discovery: bool, has_m365: bool) -> None:
-    items = ["What we heard from you", "Your industry and priorities", "Your environment at a glance",
-             "Providers, connectivity and DNS", "Key findings and top risks", "Savings opportunities"]
-    if has_m365:
-        items.append("Security hardening scorecard")
-    items += ["AI readiness", "Issue log", "Roadmap: now, next, later", "Recommended next steps"]
-    s = d.slide("Agenda")
-    for i, item in enumerate(items):
-        col, row = divmod(i, 6)
-        x, y = 0.8 + col * 6.2, 1.6 + row * 0.85
-        num = s.shapes.add_shape(MSO_SHAPE.OVAL, d.x(x), d.y(y), d.x(0.6), d.y(0.6))
-        d._fill(num, d.brand)
-        tf = num.text_frame
-        tf.word_wrap = False
-        tf.margin_left = tf.margin_right = 0
-        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        r = tf.paragraphs[0].add_run()
-        r.text = str(i + 1)
-        r.font.size, r.font.bold = Pt(14), True
-        r.font.color.rgb = _rgb("FFFFFF")
-        tf.paragraphs[0].alignment = PP_ALIGN.CENTER
-        d.text(s, x + 0.75, y + 0.05, 5.2, 0.5, item, 18)
+LETTER_RGB = {"E": "2E75B6", "O": "2E8B57", "I": "E46C0A", "N": "7030A0"}
+
+
+def _agenda(d: Deck) -> None:
+    s = d.slide("Agenda", "EOIN: four questions that structure this review")
+    for i, (k, (name, question)) in enumerate(LETTERS.items()):
+        x = 0.5 + i * 3.13
+        tile = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, d.x(x), d.y(1.8), d.x(2.93), d.y(4.6))
+        d._fill(tile, LIGHT)
+        band = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, d.x(x), d.y(1.8), d.x(2.93), d.y(1.9))
+        d._fill(band, LETTER_RGB[k])
+        d.text(s, x, 1.85, 2.93, 1.3, k, 66, bold=True, color="FFFFFF", align=PP_ALIGN.CENTER)
+        d.text(s, x, 3.1, 2.93, 0.5, name, 20, bold=True, color="FFFFFF", align=PP_ALIGN.CENTER)
+        d.text(s, x + 0.2, 3.95, 2.53, 2.3, question, 15, color=DARK, align=PP_ALIGN.CENTER)
+
+
+def _divider(d: Deck, letter: str, items: list[str]) -> None:
+    name, question = LETTERS[letter]
+    s = d.prs.slides.add_slide(d.layout)
+    for ph in list(s.placeholders):
+        ph._element.getparent().remove(ph._element)  # noqa: SLF001
+    d.n += 1
+    band = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, d.x(4.6), d.H)
+    d._fill(band, LETTER_RGB[letter])
+    d.text(s, 0, 1.6, 4.6, 2.6, letter, 160, bold=True, color="FFFFFF", align=PP_ALIGN.CENTER)
+    d.text(s, 0, 4.5, 4.6, 0.7, name, 30, bold=True, color="FFFFFF", align=PP_ALIGN.CENTER)
+    d.text(s, 5.3, 1.6, 7.5, 1.2, question, 28, bold=True, color=LETTER_RGB[letter])
+    d.bullets(s, 5.3, 3.1, 7.5, 3.5, items, 18, color="404040")
+    d.text(s, 12.2, 7.05, 0.7, 0.3, str(d.n), 9, color="7F7F7F", align=PP_ALIGN.RIGHT)
 
 
 def _what_we_heard(d: Deck, disc: dict) -> None:
@@ -290,19 +310,40 @@ def _industry(d: Deck, disc: dict, meta: dict) -> None:
               empty="[Ask: What are the biggest challenges facing your industry right now? What is changing?]")
 
 
-def _business(d: Deck, disc: dict) -> None:
+def _objectives(d: Deck, disc: dict) -> None:
     a = disc.get("answers", {})
-    s = d.slide("Your business and priorities")
-    quads = [("Business priorities (12-24 months)", a.get("BC-06")), ("Compliance & regulation", a.get("BC-05")),
-             ("People & places", "; ".join(x for x in (a.get("BC-02"), a.get("BC-03")) if x)),
-             ("Key systems & IT delivery", "; ".join(x for x in (a.get("BC-04"), a.get("BC-07")) if x))]
+    s = d.slide("Your objectives and priorities", "The outcomes this roadmap is designed to deliver")
+    quads = [("The outcome you want", a.get("O-01")), ("Priorities for the next 12-24 months", a.get("O-02")),
+             ("Why now", a.get("O-03")), ("How we'll measure success", a.get("O-04"))]
     for i, (title, body) in enumerate(quads):
         col, row = i % 2, i // 2
         x, y = 0.5 + col * 6.33, 1.6 + row * 2.65
-        d.box(s, x, y, 6.0, 2.45, title=title)
-        d.text(s, x + 0.2, y + 0.65, 5.6, 1.7, _short(body, 330) or "—", 13)
-    if a.get("BC-10"):
-        s.notes_slide.notes_text_frame.text = f"Success looks like: {a['BC-10']}"
+        d.box(s, x, y, 6.0, 2.45, title=title, title_fill=LETTER_RGB["O"])
+        if body:
+            d.text(s, x + 0.2, y + 0.65, 5.6, 1.7, _short(body, 330), 14)
+        else:
+            d.text(s, x + 0.2, y + 0.65, 5.6, 1.7, "[Capture in the workshop]", 13, italic=True, color="7F7F7F")
+    notes = [f"{label}: {a[q]}" for label, q in (("If nothing changes", "O-05"), ("Growth plans", "O-06"),
+                                                 ("AI ambitions", "O-07"), ("Success for this review", "O-08")) if a.get(q)]
+    if notes:
+        s.notes_slide.notes_text_frame.text = "\n".join(notes)
+
+
+def _agreed_actions(d: Deck, disc: dict) -> None:
+    """Client-safe next steps: agreed actions and key dates only (no budget, competition or stance)."""
+    acts = disc.get("actions", [])
+    timeline = (disc.get("answers") or {}).get("N-03")
+    s = d.slide("Agreed next steps", "What happens next, who owns it and by when")
+    if acts:
+        rows = [[_short(x.get("action"), 80), x.get("owner") or "", x.get("due_date") or "", x.get("status") or "Open"]
+                for x in acts[:8]]
+        d.table(s, 0.5, 1.6, 8.3, ["Action", "Owner", "Due", "Status"], rows, [4.8, 1.5, 1.1, 0.9], 12, 0.45)
+    else:
+        d.text(s, 0.5, 1.7, 8.3, 0.6, "[Agree the next actions, owners and dates with the client]", 14, italic=True,
+               color="7F7F7F")
+    d.box(s, 9.1, 1.6, 3.73, 4.0, title="Key dates", title_fill=LETTER_RGB["N"])
+    d.text(s, 9.3, 2.25, 3.33, 3.2, _short(timeline, 300) if timeline else "[Renewals, audits, insurance, board dates]",
+           13, italic=not timeline, color=DARK if timeline else "7F7F7F")
 
 
 def _at_a_glance(d: Deck, m365, azure, currency: str, rm: Roadmap) -> None:

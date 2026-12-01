@@ -1,7 +1,8 @@
-# Build plan
+# EOIN build plan
 
-Goal: one tool a presales architect runs at a customer to discover their estate (cloud + on-prem) and
-produce a prioritised roadmap tied to engagement opportunities.
+Goal: one tool a presales architect runs at a customer to understand the **E**nvironment, **O**bjectives,
+**I**ssues and **N**ext steps, qualify the opportunity, and produce a prioritised roadmap tied to engagement
+opportunities.
 
 ## Architecture
 
@@ -52,7 +53,7 @@ findings model, roadmap, Excel + Markdown reports, synthetic demo data, tests.
 - [ ] Load full SKU name list from Microsoft's published CSV
 
 ### Phase 2: Azure ✅ (first cut)
-`estate azure collect`: Resource Graph inventory, Advisor, Defender for Cloud (score, recommendations, plans),
+`eoin azure collect`: Resource Graph inventory, Advisor, Defender for Cloud (score, recommendations, plans),
 Cost Management (spend by service per month), Azure Backup coverage, AI services + model deployments.
 - Cost: Advisor waste, reservations vs savings plans (max, not sum), orphaned resources (deduped against Advisor),
   stopped-not-deallocated VMs, deallocated VMs, Hybrid Benefit
@@ -70,6 +71,12 @@ Cost Management (spend by service per month), Azure Backup coverage, AI services
 - [ ] Azure OpenAI token usage & cost per deployment (Azure Monitor metrics)
 - [ ] VM utilisation from Azure Monitor where Advisor has no data
 - [ ] Arc-enabled servers (bridges into on-prem inventory)
+
+### EOIN qualification ✅ (first cut)
+- Questionnaire organised into E / O / I / N tabs; N captures decision makers, stakeholders, timeline, budget,
+  procurement, alternatives and agreed actions
+- `eoin qualify` scorecard with the questions still to ask; internal brief kept out of client outputs
+- Deck structured into E / O / I / N sections
 
 ### Client workshop & presentation ✅ (first cut)
 - Discovery questionnaire (Excel) prefilled from detection; import feeds findings and the deck

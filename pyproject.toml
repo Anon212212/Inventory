@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "estate-discovery"
+name = "eoin"
 version = "0.1.0"
-description = "Presales estate discovery: inventory a customer's Microsoft 365, Azure and on-prem estate and turn findings into a roadmap."
+description = "EOIN - Environment, Objectives, Issues, Next steps: presales discovery and client qualification that turns a customer's estate into a roadmap."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-only" }
@@ -22,7 +22,8 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.scripts]
-estate = "estate.cli:main"
+eoin = "eoin.cli:main"
+estate = "eoin.cli:main"  # legacy alias
 
 [tool.setuptools.packages.find]
 where = ["src"]

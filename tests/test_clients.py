@@ -1,5 +1,5 @@
-from estate import graph
-from estate.graph import ArmClient
+from eoin import graph
+from eoin.graph import ArmClient
 
 
 class Resp:

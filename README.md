@@ -1,11 +1,19 @@
-# Estate Discovery
+# EOIN
 
-A presales tool that inventories a customer's estate and turns what it finds into a prioritised
-**Now / Next / Later roadmap** with indicative savings and engagement opportunities.
+**Environment · Objectives · Issues · Next steps**: a presales discovery and client qualification tool.
+It inventories a customer's estate, captures their objectives and issues in a workshop, qualifies the
+opportunity and produces a prioritised **Now / Next / Later roadmap**, a client presentation and an internal
+qualification brief.
 
-**Today:** Microsoft 365 / Entra ID (licensing, security, AI usage) and Azure (cost, security, resilience,
-lifecycle, AI services).
-**Coming:** on-prem (AD, vCenter, network), see [PLAN.md](PLAN.md).
+| | Letter | The question | Where the answer comes from |
+|---|---|---|---|
+| **E** | Environment | What infrastructure / cloud setup do they currently have? | Automated M365 + Azure discovery, DNS lookups, workshop (servers, devices, providers, sites, ISPs, firewalls, DNS) |
+| **O** | Objectives | What business outcome are they trying to achieve? | Workshop: outcome, priorities, why now, success measures, cost of inaction |
+| **I** | Issues | What technical bottlenecks or compliance risks exist? | Automated findings (licensing, security, hardening, Azure, AI) + workshop challenges, compliance and issue log |
+| **N** | Next steps | Who are the decision makers and what is the timeline? | Workshop: decision makers, stakeholders, timeline, budget, procurement, alternatives, agreed actions |
+
+**Covered today:** Microsoft 365 / Entra ID, Azure, and the client workshop. **Coming:** on-prem (AD, vCenter,
+network), see [PLAN.md](PLAN.md).
 
 ## What it checks
 
@@ -37,7 +45,7 @@ pip install -e .
 ## Try it without a tenant
 
 ```bash
-estate demo
+eoin demo
 ```
 
 Builds a synthetic customer (M365 + Azure + workshop answers) under `engagements/demo-customer/` and writes an Excel workbook and Markdown
@@ -46,10 +54,10 @@ summary to `engagements/demo-customer/reports/`.
 ## Run against a real tenant
 
 ```bash
-estate new "Customer Name" --currency EUR
-estate m365 collect "Customer Name" --tenant customer.onmicrosoft.com
-estate analyze "Customer Name"
-estate report "Customer Name"
+eoin new "Customer Name" --currency EUR
+eoin m365 collect "Customer Name" --tenant customer.onmicrosoft.com
+eoin analyze "Customer Name"
+eoin report "Customer Name"
 ```
 
 `collect` prints a device-code prompt (`https://microsoft.com/devicelogin` + code). The **customer's admin**
@@ -58,7 +66,7 @@ Admin) has to consent the first time; after that a **Global Reader** account is 
 
 By default it uses Microsoft's public *Microsoft Graph Command Line Tools* app. If the customer blocks that
 app, register your own multi-tenant app with the delegated permissions below and pass `--client-id`.
-For unattended runs, use `--app-only --client-id <id>` with the secret in `ESTATE_CLIENT_SECRET` (application
+For unattended runs, use `--app-only --client-id <id>` with the secret in `EOIN_CLIENT_SECRET` (application
 permissions, admin consent).
 
 **Permissions (all read-only):** `Organization.Read.All`, `User.Read.All`, `Directory.Read.All`,
@@ -79,9 +87,9 @@ SPF/DKIM/DMARC checks use ordinary DNS lookups from your laptop.
 ## Run against Azure
 
 ```bash
-estate azure collect "Customer Name" --tenant customer.onmicrosoft.com
-estate analyze "Customer Name"
-estate report "Customer Name"
+eoin azure collect "Customer Name" --tenant customer.onmicrosoft.com
+eoin analyze "Customer Name"
+eoin report "Customer Name"
 ```
 
 Uses a device-code sign-in with the public Azure CLI client. The signed-in account needs **Reader** on the
@@ -91,29 +99,43 @@ the scope with `--subscription <id or name>` (repeatable), and change the cost h
 - Uses Azure Resource Graph, so it's fast even on large estates, plus Advisor, Defender for Cloud and Cost Management. Read-only.
 - **CSP customers** usually can't see cost data in their own tenant. That shows up as a data gap; get spend from the partner instead.
 - `analyze` and `report` combine whatever has been collected (M365, Azure or both) into one roadmap.
-- App-only: `--app-only --client-id <id>` with `ESTATE_CLIENT_SECRET` set; the app's service principal needs Reader.
+- App-only: `--app-only --client-id <id>` with `EOIN_CLIENT_SECRET` set; the app's service principal needs Reader.
+
+## Qualification (internal)
+
+```bash
+eoin qualify "Customer Name"
+```
+
+This scores each letter (Qualified ≥80%, Partially qualified ≥50%, otherwise Gaps to close) and prints the
+questions still to ask, for example: no decision maker identified, no compelling event, no agreed next action
+with an owner and date. It writes `reports/INTERNAL-<customer>-qualification.md` with the stakeholder map,
+commercial notes (budget, procurement, alternatives) and agreed actions.
+
+**The N section is internal.** Budget, competition and stakeholder stance never go into the client deck or
+its speaker notes; the deck only shows agreed actions and key dates. A test enforces this.
 
 ## Client workshop and presentation
 
 The automated discovery tells you what is configured. The workshop tells you what matters to the client.
 
 ```bash
-estate config "Customer Name" --industry legal --company "Your Company" --brand 0B5394
-estate questionnaire "Customer Name"          # creates engagements/<customer>/questionnaire.xlsx
+eoin config "Customer Name" --industry legal --company "Your Company" --brand 0B5394
+eoin questionnaire "Customer Name"          # creates engagements/<customer>/questionnaire.xlsx
 # ... fill it in with the client ...
-estate import-questionnaire "Customer Name"
-estate report "Customer Name"                 # workbook + summary + PowerPoint
+eoin import-questionnaire "Customer Name"
+eoin report "Customer Name"                 # workbook + summary + PowerPoint
 ```
 
-**Questionnaire tabs:**
-- Business context (priorities, compliance, systems, decision makers)
-- What's working well, and Challenges
-- Providers (contract end dates, satisfaction 1–5)
-- Sites & network (ISP, bandwidth, backup link, firewall make/model/firmware/support expiry, who manages it)
-- DNS & domains (DNS host, registrar, who can change records, mail filtering, who sends mail as them)
-- Security & resilience (incidents, cyber insurance, EDR, backup and restore tests, DR, out-of-hours monitoring, AI use)
-- Industry (sector talking points to tick, plus open questions)
-- Issue log
+**Questionnaire tabs** (colour-coded by letter):
+- **E:** Environment (sector, staff, sites, key systems, IT delivery, servers, cloud, devices, telephony),
+  What works, Providers (contract end, satisfaction 1–5), Sites & network (ISP, bandwidth, backup link,
+  firewall make/model/firmware/support expiry, who manages it), DNS & domains
+- **O:** Objectives (outcome, priorities, why now, success measures, cost of inaction, growth, AI ambitions)
+- **I:** Issues (bottlenecks, compliance, incidents, insurance, EDR, backup/restore tests, DR, monitoring,
+  remote access, AI use), Challenges, Industry talking points, Issue log
+- **N (internal):** Next steps (decision makers, influencers, timeline, budget, approval cycle, procurement,
+  alternatives, agreed next step), Stakeholders (influence and stance), Actions (owner and due date)
 
 Grey italic text is prefilled from the discovery for the client to confirm: DNS host from NS records, email
 filtering from MX records, third-party senders from SPF, Azure presence and user counts.
@@ -124,24 +146,16 @@ filtering from MX records, third-party senders from SPF, Azure presence and user
   months and providers rated 1–2 become findings.
 
 **The PowerPoint** (`reports/<customer>-presentation-<date>.pptx`) covers:
-- Title and agenda
-- What we heard (working well / challenges)
-- Industry context
-- Business priorities
-- Environment at a glance
-- Providers, connectivity and DNS
-- Key findings (native, editable chart)
-- Top risks
-- Savings
-- Hardening scorecard
-- AI readiness
-- Issue log
-- Roadmap (now / next / later)
-- Recommended next steps
+- Title and an EOIN agenda, with a divider slide for each letter
+- **E:** environment at a glance; providers, connectivity and DNS
+- **O:** objectives and priorities; industry context
+- **I:** what we heard; key findings (native, editable chart); top risks; savings; hardening scorecard;
+  AI readiness; issue log
+- **N:** roadmap (now / next / later); how we can help; agreed next steps and key dates
 - Appendix (sources and data gaps)
 
 Each slide has speaker notes with the detail. Pass `--template your-company.pptx` (or set it with
-`estate config`) to use your own master slides and fonts. Without workshop data, the "what we heard" slides
+`eoin config`) to use your own master slides and fonts. Without workshop data, the "what we heard" slides
 show prompts to fill in, so the deck also works as a pre-workshop agenda.
 
 ## Customer pricing

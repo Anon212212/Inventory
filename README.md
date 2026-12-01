@@ -13,6 +13,7 @@ lifecycle, AI services).
 |---|---|
 | **Licensing** | Unassigned paid licences · disabled accounts holding licences · licensed users inactive 90+ days or never signed in · duplicate/overlapping licences (e.g. EMS on top of M365 E3) · expiring subscriptions |
 | **Security** | Secure Score + top improvement actions · MFA enforced for all users (Security Defaults / Conditional Access) · legacy auth blocked · MFA registration coverage · admins without MFA · Global Admin count · report-only/disabled CA policies |
+| **Tenant hardening** | A 20-check first-pass scorecard (identity, privileged access, apps, collaboration, data, incident readiness): every privileged role, standing access vs PIM, break-glass accounts, SMS/voice MFA ahead of Microsoft's Feb 2027 retirement, phishing-resistant admin MFA, Conditional Access design gaps, legacy sign-ins actually happening, high-risk app permissions and secrets, guest hygiene, SPF/DKIM/DMARC (live DNS), SharePoint sharing, Intune/Entra device posture, audit retention, risky users, unowned Defender incidents, paid-for security features not deployed. Checks that need Exchange/Teams/Purview PowerShell are listed with the cmdlets to run |
 | **AI** | Copilot licence adoption (idle licences) · Copilot-eligible users & readiness blockers · third-party AI apps connected via Entra ID (ChatGPT, Otter, Fireflies...) and what data they can read · whether users can consent to apps |
 | **Azure cost** | Advisor right-size/idle savings · reservation vs savings plan opportunity (not double counted) · orphaned disks, public IPs, empty App Service plans, unused load balancers · VMs stopped but still billing · Azure Hybrid Benefit not applied · 3-month spend by service |
 | **Azure security** | Defender for Cloud secure score + top recommendations · workloads with no Defender plan · RDP/SSH/DB ports open to the internet · storage accounts with anonymous access / HTTP / old TLS |
@@ -61,12 +62,19 @@ For unattended runs, use `--app-only --client-id <id>` with the secret in `ESTAT
 permissions, admin consent).
 
 **Permissions (all read-only):** `Organization.Read.All`, `User.Read.All`, `Directory.Read.All`,
-`AuditLog.Read.All`, `Reports.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`
+`AuditLog.Read.All`, `Reports.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`,
+`RoleManagement.Read.Directory`, `Application.Read.All`, `SharePointTenantSettings.Read.All`,
+`DeviceManagementManagedDevices.Read.All`, `IdentityRiskyUser.Read.All`, `SecurityIncident.Read.All`
+
+The signed-in account needs a matching role for some of these (Global Reader covers nearly all of them, and
+the SharePoint settings need Global Reader or SharePoint Admin). PIM and risky-user data need Entra ID P2.
+SPF/DKIM/DMARC checks use ordinary DNS lookups from your laptop.
 
 **Notes:**
 - Sign-in activity (for inactive users) needs Entra ID P1 in the tenant. Without it, that check is skipped and listed as a data gap.
 - If usage reports show hashed names, ask the customer to turn off *Settings → Org settings → Reports → Display concealed user, group and site names* in the M365 admin centre for the duration.
 - Copilot usage comes from the Graph **beta** reports endpoint.
+- Every roadmap item shows the licence it depends on and whether the customer has it, plus blank Owner / Target date / Status columns to fill in with the customer.
 
 ## Run against Azure
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import checklist
 from ..findings import Finding
 from ..roadmap import HORIZON_LABELS, Roadmap
 from ..rules.azure import spend_summary
@@ -58,6 +59,12 @@ def build_markdown(customer: str, currency: str, snaps: dict[str, dict[str, Any]
             out.append(f"- **[{f.severity.upper()}] {f.title}** ({f.area}, effort {f.effort.lower()}{saving})  ")
             out.append(f"  {f.recommendation}")
         out.append("")
+    if m365:
+        out += ["## Tenant hardening checklist", "", "| # | Check | Status | Findings |", "|---|---|---|---|"]
+        for r in checklist.evaluate(findings, m365.get("sections", {})):
+            status = r["status"] + (f" ({r['worst_severity']})" if r["worst_severity"] else "")
+            out.append(f"| {r['number']} | {r['check']} | {status} | {r['findings']} |")
+        out += ["", f"_{checklist.SOURCE}_", ""]
     ops = rm.opportunities()
     if ops:
         out += ["## Engagement opportunities", "", "| Opportunity | Phase | Severity | Findings |", "|---|---|---|---|"]

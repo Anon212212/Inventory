@@ -148,3 +148,113 @@ def match_ai_app(display_name: str) -> str | None:
     """Return the matched AI keyword if this app name looks like a third-party AI service."""
     m = _AI_RE.search(display_name or "")
     return m.group(1).lower() if m else None
+
+
+# --- Hardening reference data -------------------------------------------------
+
+# Built-in Entra roles that give substantial control of the tenant (template IDs).
+PRIVILEGED_ROLES: dict[str, str] = {
+    "62e90394-69f5-4237-9190-012177145e10": "Global Administrator",
+    "e8611ab8-c189-46e8-94e1-60213ab1f814": "Privileged Role Administrator",
+    "7be44c8a-adaf-4e2a-84d6-ab2649e08a13": "Privileged Authentication Administrator",
+    "b1be1c3e-b65d-4f19-8427-f6fa0d97feb9": "Conditional Access Administrator",
+    "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3": "Application Administrator",
+    "158c047a-c907-4556-b7ef-446551a6b5f7": "Cloud Application Administrator",
+    "29232cdf-9323-42fd-ade2-1d097af3e4de": "Exchange Administrator",
+    "f28a1f50-f6e7-4571-818b-6a12f2af6b6c": "SharePoint Administrator",
+    "3a2c62db-5318-420d-8d74-23affee5d9d5": "Intune Administrator",
+    "194ae4cb-b126-40b2-bd5b-6091b380977d": "Security Administrator",
+    "fe930be7-5e62-47db-91af-98c3a49a38b1": "User Administrator",
+    "c4e39bd9-1100-46d3-8c65-fb160da0071f": "Authentication Administrator",
+    "729827e3-9c14-49f7-bb1b-9608f156bbb8": "Helpdesk Administrator",
+    "8ac3fc64-6eca-42ea-9e69-59f4c7b60eb2": "Hybrid Identity Administrator",
+}
+
+# methodsRegistered values (userRegistrationDetails) that are phishing-resistant.
+PHISHING_RESISTANT_METHODS = frozenset({
+    "fido2SecurityKey", "windowsHelloForBusiness", "passKeyDeviceBound", "passKeyDeviceBoundAuthenticator",
+    "passKeyDeviceBoundWindowsHello", "passKeySynced", "macOsSecureEnclaveKey", "x509Certificate",
+    "x509CertificateMultiFactor", "x509CertificateSingleFactor", "platformCredential",
+})
+TELEPHONY_METHODS = frozenset({"mobilePhone", "alternateMobilePhone", "officePhone"})
+WEAK_ONLY_METHODS = TELEPHONY_METHODS | {"email"}
+
+SMS_VOICE_RETIREMENT_USERS = "2027-02-01"
+SMS_VOICE_RETIREMENT_ADMINS = "2027-07-01"
+
+LEGACY_CLIENT_APPS = (
+    "Authenticated SMTP", "AutoDiscover", "Exchange ActiveSync", "Exchange Online PowerShell",
+    "Exchange Web Services", "IMAP4", "MAPI Over HTTP", "Offline Address Book", "Other clients",
+    "Outlook Anywhere (RPC over HTTP)", "POP3", "Reporting Web Services", "Universal Outlook",
+)
+
+GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
+EXCHANGE_APP_ID = "00000002-0000-0ff1-ce00-000000000000"
+
+# Application (unattended) permissions that amount to tenant-wide data or control access.
+HIGH_RISK_APP_PERMISSIONS = frozenset({
+    "Mail.Read", "Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite", "full_access_as_app",
+    "Files.Read.All", "Files.ReadWrite.All", "Sites.Read.All", "Sites.ReadWrite.All", "Sites.FullControl.All",
+    "Sites.Manage.All", "Directory.ReadWrite.All", "User.ReadWrite.All", "Group.ReadWrite.All",
+    "GroupMember.ReadWrite.All", "RoleManagement.ReadWrite.Directory", "AppRoleAssignment.ReadWrite.All",
+    "Application.ReadWrite.All", "Application.ReadWrite.OwnedBy", "Policy.ReadWrite.ConditionalAccess",
+    "UserAuthenticationMethod.ReadWrite.All", "Chat.Read.All", "Chat.ReadWrite.All", "ChannelMessage.Read.All",
+    "Calendars.ReadWrite", "Contacts.ReadWrite", "Notes.ReadWrite.All", "DeviceManagementConfiguration.ReadWrite.All",
+    "DeviceManagementManagedDevices.PrivilegedOperations.All", "Domain.ReadWrite.All", "Organization.ReadWrite.All",
+})
+
+GUEST_ROLE = {
+    "a0b1b346-4d3e-4e8b-98f8-753987be4970": "Same access as members",
+    "10dae51f-b6af-4016-8d66-8c2a99b929b3": "Limited access (default)",
+    "2af84b1e-32c8-42b7-82bc-daa82404023b": "Restricted access",
+}
+
+# Capability -> (display name, service plans that grant it).
+CAPABILITY_PLANS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "entra_p1": ("Microsoft Entra ID P1", ("AAD_PREMIUM", "AAD_PREMIUM_P2")),
+    "entra_p2": ("Microsoft Entra ID P2", ("AAD_PREMIUM_P2",)),
+    "intune": ("Microsoft Intune", ("INTUNE_A", "INTUNE_EDU")),
+    "mdo_p1": ("Defender for Office 365 P1", ("ATP_ENTERPRISE", "THREAT_INTELLIGENCE")),
+    "mdo_p2": ("Defender for Office 365 P2", ("THREAT_INTELLIGENCE",)),
+    "mde": ("Defender for Endpoint", ("WINDEFATP", "MDE_LITE", "DEFENDER_ENDPOINT_P1")),
+    "mdca": ("Defender for Cloud Apps", ("ADALLOM_S_STANDALONE", "ADALLOM_S_O365")),
+    "mdi": ("Defender for Identity", ("ATA",)),
+    "audit_premium": ("Purview Audit (Premium)", ("M365_ADVANCED_AUDITING",)),
+    "purview_ip": ("Purview Information Protection", ("MIP_S_CLP1", "MIP_S_CLP2")),
+    "id_governance": ("Entra ID Governance", ("ENTRA_IDENTITY_GOVERNANCE", "Entra_Identity_Governance")),
+}
+
+# Fallback when a snapshot has no service-plan detail: SKU -> capabilities it includes.
+SKU_CAPABILITIES: dict[str, frozenset[str]] = {
+    "SPE_E5": frozenset({"entra_p1", "entra_p2", "intune", "mdo_p1", "mdo_p2", "mde", "mdca", "mdi", "audit_premium", "purview_ip"}),
+    "SPE_E3": frozenset({"entra_p1", "intune", "mde", "purview_ip"}),
+    "SPB": frozenset({"entra_p1", "intune", "mdo_p1", "mde", "purview_ip"}),
+    "ENTERPRISEPREMIUM": frozenset({"mdo_p1", "mdo_p2", "mdca", "audit_premium", "purview_ip"}),
+    "ENTERPRISEPACK": frozenset({"purview_ip"}),
+    "EMS": frozenset({"entra_p1", "intune", "purview_ip"}),
+    "EMSPREMIUM": frozenset({"entra_p1", "entra_p2", "intune", "mdca", "mdi", "purview_ip"}),
+    "AAD_PREMIUM": frozenset({"entra_p1"}),
+    "AAD_PREMIUM_P2": frozenset({"entra_p1", "entra_p2"}),
+    "INTUNE_A": frozenset({"intune"}),
+    "ATP_ENTERPRISE": frozenset({"mdo_p1"}),
+    "THREAT_INTELLIGENCE": frozenset({"mdo_p1", "mdo_p2"}),
+    "SPE_F1": frozenset({"entra_p1", "intune"}),
+}
+
+
+def capabilities(snapshot: dict) -> dict[str, int]:
+    """Security capabilities the tenant is licensed for -> number of seats (largest SKU granting it)."""
+    caps: dict[str, int] = {}
+    for s in snapshot.get("skus", []):
+        if s.get("capability_status") not in (None, "Enabled", "Warning") or not s.get("enabled"):
+            continue
+        plans = s.get("service_plans")
+        granted = ({k for k, (_, names) in CAPABILITY_PLANS.items() if set(names) & set(plans)}
+                   if plans is not None else SKU_CAPABILITIES.get(s["part_number"], frozenset()))
+        for k in granted:
+            caps[k] = max(caps.get(k, 0), int(s["enabled"]))
+    return caps
+
+
+def capability_name(key: str) -> str:
+    return CAPABILITY_PLANS.get(key, (key,))[0]

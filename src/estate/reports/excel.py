@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .. import catalog
+from .. import catalog, checklist
 from ..findings import Finding
 from ..roadmap import HORIZON_LABELS, Roadmap
 from ..rules.azure import spend_summary
@@ -73,6 +73,10 @@ def _summary_lines(customer: str, currency: str, snaps: dict[str, dict[str, Any]
             ("Licensed members", sum(1 for u in members if u.get("sku_ids"))),
             ("Guest accounts", sum(1 for u in users if u["user_type"] == "Guest")),
         ]
+        caps = catalog.capabilities(m365)
+        lines.append(("Directory sync from on-prem AD", "Yes" if tenant.get("directory_sync") else "No (cloud-only)"))
+        lines.append(("Licensed security capabilities",
+                      ", ".join(f"{catalog.capability_name(k)} ({n})" for k, n in sorted(caps.items())) or "None found"))
         ss = (m365.get("security") or {}).get("secure_score")
         if ss and ss.get("max"):
             lines.append(("Microsoft Secure Score", f"{float(ss['current']):.0f} / {float(ss['max']):.0f} "
@@ -100,7 +104,8 @@ def _summary_lines(customer: str, currency: str, snaps: dict[str, dict[str, Any]
         (f"Identified monthly saving ({currency}, indicative)", rm.monthly_saving),
         (f"Identified annual saving ({currency}, indicative)", rm.annual_saving),
     ]
-    order = ["Licensing", "Security", "AI", "Azure Cost", "Azure Security", "Azure Resilience", "Azure Lifecycle",
+    order = ["Licensing", "Security", "Identity", "Applications", "Collaboration", "Email", "Devices",
+             "Detection & response", "AI", "Azure Cost", "Azure Security", "Azure Resilience", "Azure Lifecycle",
              "Azure AI", "Data gaps"]
     for area in sorted({f.area for f in rm.findings}, key=lambda a: order.index(a) if a in order else len(order)):
         sev = rm.by_severity(area)
@@ -128,13 +133,35 @@ def build_workbook(path: Path, customer: str, currency: str, snaps: dict[str, di
         if isinstance(row[1].value, float):
             row[1].number_format = "#,##0"
 
+    caps = catalog.capabilities(snaps.get("m365") or {})
+
+    def prereq(f: Finding) -> str:
+        if not f.requires:
+            return ""
+        if not snaps.get("m365"):
+            return catalog.capability_name(f.requires)
+        n = caps.get(f.requires)
+        return f"{catalog.capability_name(f.requires)}: " + (f"licensed ({n})" if n else "NOT licensed")
+
     _sheet(wb, "Roadmap",
            ["Phase", "Recommendation", "Area", "Severity", "Effort", "Affected", f"Monthly saving ({currency})",
-            "Opportunity", "Finding"],
+            "Licence prerequisite", "Opportunity", "Finding", "Owner", "Target date", "Status"],
            ([HORIZON_LABELS[h], f.recommendation, f.area, f.severity, f.effort, f.affected, f.monthly_saving,
-             f.opportunity, f"{f.id}: {f.title}"] for h, fs in rm.phases.items() for f in fs),
-           widths={"Recommendation": 70, "Finding": 45, "Opportunity": 30},
+             prereq(f), f.opportunity, f"{f.id}: {f.title}", "", "", "Open"] for h, fs in rm.phases.items() for f in fs),
+           widths={"Recommendation": 70, "Finding": 45, "Opportunity": 30, "Licence prerequisite": 32,
+                   "Owner": 18, "Target date": 14, "Status": 12},
            severity_col="Severity", money_cols=[f"Monthly saving ({currency})"])
+
+    if snaps.get("m365"):
+        rows = checklist.evaluate(findings, snaps["m365"].get("sections", {}))
+        _sheet(wb, "Hardening checklist",
+               ["#", "Check", "Domain", "Status", "Worst severity", "Findings", "How to check manually"],
+               ([r["number"], r["check"], r["domain"], r["status"], r["worst_severity"], r["findings"], r["how_to_check"]]
+                for r in rows),
+               widths={"Check": 50, "Status": 26, "How to check manually": 80, "Findings": 30},
+               severity_col="Worst severity")
+        wb["Hardening checklist"].append([])
+        wb["Hardening checklist"].append(["", checklist.SOURCE])
 
     _sheet(wb, "Findings",
            ["ID", "Area", "Severity", "Title", "Summary", "Recommendation", "Phase", "Effort", "Affected",

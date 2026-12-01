@@ -12,7 +12,7 @@ class FakeGraph:
         self.routes = routes
 
     def _lookup(self, path, params=None):
-        for key, val in self.routes.items():
+        for key, val in sorted(self.routes.items(), key=lambda kv: -len(kv[0])):
             if path.startswith(key):
                 if isinstance(val, int):
                     raise GraphError(val, "Forbidden", "nope", path)
@@ -25,6 +25,9 @@ class FakeGraph:
     def get_all(self, path, params=None, beta=False):
         r = self._lookup(path, params)
         return r.get("value", []) if isinstance(r, dict) else r
+
+    def iter_all(self, path, params=None, beta=False):
+        yield from self.get_all(path, params)
 
     def get_report(self, path, beta=False):
         return self.get_all(path)
@@ -55,6 +58,7 @@ ROUTES = {
     "/reports/getMicrosoft365CopilotUsageUserDetail": 403,
     "/policies/authorizationPolicy": {"defaultUserRolePermissions": {
         "permissionGrantPoliciesAssigned": ["ManagePermissionGrantsForSelf.microsoft-user-default-legacy"]}},
+    "/servicePrincipals(": 404,
     "/servicePrincipals": [
         {"id": "sp1", "appId": "a1", "displayName": "ChatGPT", "appOwnerOrganizationId": "other",
          "verifiedPublisher": {"displayName": "OpenAI", "verifiedPublisherId": "1"}},
@@ -69,7 +73,7 @@ ROUTES = {
 
 
 def test_collector_degrades_gracefully():
-    snap = M365Collector(FakeGraph(ROUTES), log=lambda m: None).collect()
+    snap = M365Collector(FakeGraph(ROUTES), log=lambda m: None, dns_checker=lambda d: {"domain": d}).collect()
     assert snap["tenant"]["default_domain"] == "cust.com"
     assert snap["sign_in_data"] is False
     assert snap["sections"]["sign_in_activity"]["status"] == "unavailable"
@@ -94,7 +98,7 @@ def test_pipeline_end_to_end(tmp_path):
 
 def test_collected_snapshot_flows_through_rules(tmp_path):
     eng = Engagement.create("Cust", root=tmp_path)
-    eng.write_json("m365.json", M365Collector(FakeGraph(ROUTES), log=lambda m: None).collect())
+    eng.write_json("m365.json", M365Collector(FakeGraph(ROUTES), log=lambda m: None, dns_checker=lambda d: {"domain": d}).collect())
     ids = {f.id for f in pipeline.analyze(eng)}
     assert {"LIC-001", "SEC-004", "AI-003", "AI-004", "GAP-001"} <= ids
     assert "SEC-002" not in ids  # CA policy enforces MFA for all

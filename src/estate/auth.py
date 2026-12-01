@@ -38,6 +38,12 @@ DELEGATED_SCOPES = [
     "Reports.Read.All",
     "Policy.Read.All",
     "SecurityEvents.Read.All",
+    "RoleManagement.Read.Directory",
+    "Application.Read.All",
+    "SharePointTenantSettings.Read.All",
+    "DeviceManagementManagedDevices.Read.All",
+    "IdentityRiskyUser.Read.All",
+    "SecurityIncident.Read.All",
 ]
 
 TokenProvider = Callable[[], str]

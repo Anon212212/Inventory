@@ -33,8 +33,9 @@ Rule = Callable[[Context], list[Finding]]
 
 
 def all_rules() -> list[Rule]:
-    from . import ai, azure, gaps, licensing, security
-    return [*licensing.RULES, *security.RULES, *ai.RULES, *azure.RULES, *gaps.RULES]
+    from . import ai, azure, gaps, hardening, identity, licensing, security
+    return [*licensing.RULES, *security.RULES, *identity.RULES, *hardening.RULES, *ai.RULES, *azure.RULES,
+            *gaps.RULES]
 
 
 def run_rules(ctx: Context, rules: list[Rule] | None = None) -> list[Finding]:

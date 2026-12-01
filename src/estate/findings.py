@@ -22,6 +22,7 @@ class Finding:
     affected: int = 0
     monthly_saving: float | None = None
     opportunity: str | None = None  # service / product this leads to (for the presales roadmap)
+    requires: str | None = None     # licence capability the remediation depends on (see catalog.CAPABILITY_PLANS)
     items: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:

@@ -34,12 +34,21 @@ findings model, roadmap, Excel + Markdown reports, synthetic demo data, tests.
 **Next steps for Phase 1:**
 - [ ] Test against a real tenant (dev tenant first) and tune the rules
 - [ ] Workload usage (Exchange/Teams/OneDrive/SharePoint active-user reports): "E3 users who only use email → F3/E1"
-- [ ] Intune device inventory: OS versions, compliance, unmanaged devices
-- [ ] Guest sprawl (inactive guests, guests with access to sensitive sites)
+- [x] Intune device inventory: compliance, encryption, stale devices
+- [x] Guest hygiene (inactive guests, invitation settings)
+- [x] Tenant hardening scorecard (20 checks): privileged roles, PIM, break-glass, auth methods / SMS retirement,
+      CA design, legacy sign-ins, app permissions & credentials, SharePoint sharing, email DNS, devices, audit,
+      risky users, incidents, licensed-but-unused capabilities
+- [ ] PowerShell evidence pack for the checks Graph can't see: a read-only script the customer (or you) runs that
+      exports Exchange (outbound spam auto-forwarding, forwarding mailboxes, inbox rules, MDO preset policies,
+      unified audit log), Teams (external/guest/anonymous meeting access) and Purview (labels, DLP) settings to
+      JSON, then `estate import` folds it into the checklist
+- [ ] Guests with access to sensitive sites / Teams; cross-tenant access settings
 - [ ] Copilot readiness depth: SharePoint oversharing ("Everyone except external users"), sensitivity label
       coverage, Purview DLP policies
 - [ ] Defender for Cloud Apps discovered cloud apps (browser-based shadow AI), where licensed
-- [ ] Exchange: mailbox sizes, forwarding rules to external domains, DMARC/SPF/DKIM on verified domains
+- [x] SPF/DKIM/DMARC on verified domains
+- [ ] Exchange: mailbox sizes, forwarding rules to external domains (via the PowerShell evidence pack)
 - [ ] Load full SKU name list from Microsoft's published CSV
 
 ### Phase 2: Azure ✅ (first cut)

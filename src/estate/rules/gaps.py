@@ -21,6 +21,18 @@ _LABELS = {
     "copilot_usage": "Copilot usage report",
     "consent_policy": "App consent policy",
     "ai_apps": "Third-party AI apps",
+    "privileged_roles": "Privileged role assignments",
+    "pim": "Privileged Identity Management (needs Entra ID P2)",
+    "auth_methods_policy": "Authentication methods policy",
+    "legacy_signins": "Legacy authentication sign-in logs (needs Entra ID P1)",
+    "app_permissions": "Application permissions",
+    "app_credentials": "App registration credentials",
+    "email_dns": "Email DNS (SPF/DKIM/DMARC)",
+    "sharepoint": "SharePoint tenant sharing settings (needs SharePoint Admin or Global Reader)",
+    "intune_devices": "Intune managed devices",
+    "entra_devices": "Entra ID devices",
+    "risky_users": "Identity Protection risky users (needs Entra ID P2)",
+    "incidents": "Defender XDR incidents",
 }
 
 _AZURE_LABELS = {

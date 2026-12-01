@@ -99,7 +99,7 @@ def build_snapshot(seed: int = 7, users: int = 250) -> dict[str, Any]:
     usage = [{"upn": p["upn"], "last_activity": (now - timedelta(days=rnd.randint(0, 10))).date().isoformat()
               if rnd.random() < 0.4 else None} for p in copilot_users]
 
-    return {
+    snap = {
         "schema": 1, "source": "m365-demo", "collected_at": _iso(now),
         "tenant": {"id": str(uuid.UUID(int=rnd.getrandbits(128))), "name": "Demo Customer Ltd", "country": "IE",
                    "domains": [domain], "default_domain": domain},
@@ -123,13 +123,16 @@ def build_snapshot(seed: int = 7, users: int = 250) -> dict[str, Any]:
             "security_defaults": False,
             "ca_policies": [
                 {"name": "Require MFA for admins", "state": "enabled", "all_users": False, "includes_roles": True,
-                 "excluded_users": 1, "all_apps": True, "requires_mfa": True, "blocks": False, "legacy_clients": False},
+                 "excluded_users": 1, "all_apps": True, "requires_mfa": True, "blocks": False, "legacy_clients": False,
+                 "include_roles": ["62e90394-69f5-4237-9190-012177145e10"], "exclude_roles": [], "exclude_groups": [],
+                 "exclude_user_ids": [], "auth_strength": "Multifactor authentication", "phishing_resistant": False},
                 {"name": "Block legacy auth", "state": "enabledForReportingButNotEnforced", "all_users": True,
                  "includes_roles": False, "excluded_users": 0, "all_apps": True, "requires_mfa": False, "blocks": True,
-                 "legacy_clients": True},
+                 "legacy_clients": True, "exclude_groups": ["grp-legacy-exceptions"], "exclude_roles": [],
+                 "exclude_user_ids": []},
                 {"name": "Require compliant device - pilot", "state": "disabled", "all_users": False,
                  "includes_roles": False, "excluded_users": 0, "all_apps": True, "requires_mfa": False, "blocks": False,
-                 "legacy_clients": False},
+                 "legacy_clients": False, "requires_compliant_device": True},
             ],
             "mfa_registration": mfa,
             "global_admins": admins,
@@ -153,6 +156,8 @@ def build_snapshot(seed: int = 7, users: int = 250) -> dict[str, Any]:
             ],
         },
     }
+    _add_hardening(snap, rnd, now, domain)
+    return snap
 
 
 def build_azure_snapshot(seed: int = 11) -> dict[str, Any]:
@@ -324,3 +329,106 @@ def build_azure_snapshot(seed: int = 11) -> dict[str, Any]:
         "defender_plans": plans, "ai_services": ai, "cost": cost,
         "sections": {n: {"status": "ok"} for n in names},
     }
+
+
+def _add_hardening(snap: dict[str, Any], rnd: random.Random, now: datetime, domain: str) -> None:
+    """Synthetic data for the tenant-hardening checks (privileged access, apps, DNS, devices...)."""
+    users = snap["users"]
+    members = [u for u in users if u["user_type"] == "Member"]
+    snap["tenant"].update({"directory_sync": True, "last_sync": _iso(now - timedelta(minutes=25))})
+    snap["tenant"]["domains"] += ["demo-customer-old.example", "democustomer.onmicrosoft.com"]
+    for u in members:
+        u["synced"] = rnd.random() < 0.9
+    # break-glass: one cloud-only GA on onmicrosoft.com, not used for 200 days
+    bg = {"id": str(uuid.uuid4()), "upn": "breakglass01@democustomer.onmicrosoft.com", "display_name": "Break Glass 01",
+          "enabled": True, "user_type": "Member", "created": _iso(now - timedelta(days=900)), "department": None,
+          "job_title": None, "country": None, "sku_ids": [], "last_sign_in": _iso(now - timedelta(days=200)), "synced": False}
+    users.append(bg)
+    ga = "62e90394-69f5-4237-9190-012177145e10"
+    roles = [(ga, "Global Administrator", u) for u in members[:7]] + [(ga, "Global Administrator", bg)]
+    roles += [("29232cdf-9323-42fd-ade2-1d097af3e4de", "Exchange Administrator", members[8]),
+              ("f28a1f50-f6e7-4571-818b-6a12f2af6b6c", "SharePoint Administrator", members[9]),
+              ("fe930be7-5e62-47db-91af-98c3a49a38b1", "User Administrator", members[10]),
+              ("9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3", "Application Administrator", members[11])]
+    priv = [{"role": name, "role_id": rid, "scope": "/", "principal_id": u["id"], "principal_type": "user",
+             "principal": u["upn"], "assignment": "active"} for rid, name, u in roles]
+    priv.append({"role": "Exchange Administrator", "role_id": "29232cdf-9323-42fd-ade2-1d097af3e4de", "scope": "/",
+                 "principal_id": str(uuid.uuid4()), "principal_type": "servicePrincipal", "principal": "svc-mailbox-sync",
+                 "assignment": "active"})
+    admins = {u["upn"] for _, _, u in roles}
+    for r in snap["security"]["mfa_registration"]:
+        if r["mfa_registered"] and rnd.random() < 0.18:
+            r["methods"] = ["mobilePhone"]
+        r["is_admin"] = r["upn"] in admins
+    snap["security"]["global_admins"] = [u["upn"] for _, n, u in roles if n == "Global Administrator"]
+
+    sps = {"ChatGPT": "OpenAI", "Contoso HR Sync": None, "Mailbox Archiver Pro": "ArchiveCo", "Legacy Reporting": None}
+    perms = [("Mailbox Archiver Pro", "full_access_as_app", "Office 365 Exchange Online", False),
+             ("Mailbox Archiver Pro", "Mail.ReadWrite", "Microsoft Graph", False),
+             ("Contoso HR Sync", "User.ReadWrite.All", "Microsoft Graph", True),
+             ("Contoso HR Sync", "Directory.ReadWrite.All", "Microsoft Graph", True),
+             ("Legacy Reporting", "Files.Read.All", "Microsoft Graph", True),
+             ("Legacy Reporting", "Reports.Read.All", "Microsoft Graph", True)]
+    ids = {n: str(uuid.uuid4()) for n in sps}
+    app_perms = [{"app": a, "client_id": ids[a], "app_id": ids[a], "resource": res, "permission": perm,
+                  "granted": _iso(now - timedelta(days=rnd.randint(100, 1500))), "first_party": False,
+                  "own_tenant": own, "publisher": sps[a], "enabled": True} for a, perm, res, own in perms]
+    creds = [{"app": "Contoso HR Sync", "app_id": ids["Contoso HR Sync"], "type": "secret", "name": "prod",
+              "start": _iso(now - timedelta(days=400)), "end": _iso(now + timedelta(days=3250))},
+             {"app": "Legacy Reporting", "app_id": ids["Legacy Reporting"], "type": "secret", "name": "old",
+              "start": _iso(now - timedelta(days=900)), "end": _iso(now - timedelta(days=170))},
+             {"app": "Mailbox Archiver Pro", "app_id": "x", "type": "certificate", "name": "cert",
+              "start": _iso(now - timedelta(days=340)), "end": _iso(now + timedelta(days=20))}]
+    devices = [{"name": f"LT-{n:04d}", "os": "Windows", "os_version": "10.0.22631",
+                "compliance": "noncompliant" if n % 6 == 0 else "compliant", "encrypted": n % 9 != 0,
+                "last_sync": _iso(now - timedelta(days=120 if n % 15 == 0 else rnd.randint(0, 5))),
+                "ownership": "company", "user": members[n % len(members)]["upn"]} for n in range(180)]
+    entra_devices = [{"name": f"LT-{n:04d}", "os": "Windows", "trust": "AzureAd", "compliant": True, "managed": True,
+                      "enabled": True, "last_sign_in": _iso(now - timedelta(days=240 if n % 8 == 0 else 2))}
+                     for n in range(220)]
+    snap["hardening"] = {
+        "privileged_roles": priv,
+        "pim": {"eligible": [], "activated": []},
+        "auth_methods_policy": {"methods": {"Sms": "enabled", "Voice": "enabled", "Fido2": "disabled",
+                                            "MicrosoftAuthenticator": "enabled", "TemporaryAccessPass": "disabled",
+                                            "SoftwareOath": "enabled", "X509Certificate": "disabled"},
+                                "registration_campaign": "default", "migration_state": "migrationInProgress"},
+        "legacy_signins": [
+            {"user": f"scanner@{domain}", "client": "Authenticated SMTP", "success": 412, "failure": 0,
+             "last_seen": _iso(now - timedelta(hours=2)), "app": "Office 365 Exchange Online"},
+            {"user": members[3]["upn"], "client": "IMAP4", "success": 0, "failure": 57,
+             "last_seen": _iso(now - timedelta(days=1)), "app": "Office 365 Exchange Online"},
+        ],
+        "app_permissions": app_perms,
+        "app_credentials": creds,
+        "tenant_settings": {"user_consent_allowed": True, "admin_consent_workflow": False, "users_can_register_apps": True,
+                            "users_can_create_tenants": True, "allow_invites_from": "everyone",
+                            "guest_role": "Limited access (default)", "email_verified_join": False},
+        "email_dns": [
+            {"domain": domain, "mx": [f"{domain.replace('.', '-')}.mail.protection.outlook.com"], "m365_mx": True,
+             "spf": "v=spf1 include:spf.protection.outlook.com include:sendgrid.net ~all", "spf_records": 1,
+             "spf_all": "~all", "dmarc": "v=DMARC1; p=none; rua=mailto:dmarc@" + domain, "dmarc_policy": "none",
+             "dmarc_pct": 100, "dmarc_rua": True, "dkim_m365": False},
+            {"domain": "demo-customer-old.example", "mx": [], "m365_mx": False, "spf": None, "spf_records": 0,
+             "spf_all": None, "dmarc": None, "dmarc_policy": None, "dmarc_pct": 100, "dmarc_rua": False,
+             "dkim_m365": False},
+        ],
+        "sharepoint": {"sharingCapability": "externalUserAndGuestSharing", "sharingDomainRestrictionMode": "none",
+                       "isResharingByExternalUsersEnabled": True, "isLegacyAuthProtocolsEnabled": True},
+        "intune_devices": devices,
+        "entra_devices": entra_devices,
+        "risky_users": [{"user": members[14]["upn"], "level": "high", "state": "atRisk",
+                         "updated": _iso(now - timedelta(days=12))},
+                        {"user": members[27]["upn"], "level": "medium", "state": "atRisk",
+                         "updated": _iso(now - timedelta(days=40))}],
+        "incidents": [{"title": "Suspicious inbox forwarding rule", "severity": "high", "assigned_to": None,
+                       "created": _iso(now - timedelta(days=16)), "classification": None},
+                      {"title": "Password spray against multiple users", "severity": "medium", "assigned_to": None,
+                       "created": _iso(now - timedelta(days=9)), "classification": None},
+                      {"title": "Malware detected on endpoint", "severity": "low", "assigned_to": "soc@" + domain,
+                       "created": _iso(now - timedelta(days=2)), "classification": None}],
+    }
+    for name in ("privileged_roles", "pim", "auth_methods_policy", "legacy_signins", "app_permissions",
+                 "app_credentials", "email_dns", "sharepoint", "intune_devices", "entra_devices", "risky_users",
+                 "incidents"):
+        snap["sections"][name] = {"status": "ok"}

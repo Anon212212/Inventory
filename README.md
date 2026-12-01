@@ -40,7 +40,7 @@ pip install -e .
 estate demo
 ```
 
-Builds a synthetic customer (M365 + Azure) under `engagements/demo-customer/` and writes an Excel workbook and Markdown
+Builds a synthetic customer (M365 + Azure + workshop answers) under `engagements/demo-customer/` and writes an Excel workbook and Markdown
 summary to `engagements/demo-customer/reports/`.
 
 ## Run against a real tenant
@@ -92,6 +92,57 @@ the scope with `--subscription <id or name>` (repeatable), and change the cost h
 - **CSP customers** usually can't see cost data in their own tenant. That shows up as a data gap; get spend from the partner instead.
 - `analyze` and `report` combine whatever has been collected (M365, Azure or both) into one roadmap.
 - App-only: `--app-only --client-id <id>` with `ESTATE_CLIENT_SECRET` set; the app's service principal needs Reader.
+
+## Client workshop and presentation
+
+The automated discovery tells you what is configured. The workshop tells you what matters to the client.
+
+```bash
+estate config "Customer Name" --industry legal --company "Your Company" --brand 0B5394
+estate questionnaire "Customer Name"          # creates engagements/<customer>/questionnaire.xlsx
+# ... fill it in with the client ...
+estate import-questionnaire "Customer Name"
+estate report "Customer Name"                 # workbook + summary + PowerPoint
+```
+
+**Questionnaire tabs:**
+- Business context (priorities, compliance, systems, decision makers)
+- What's working well, and Challenges
+- Providers (contract end dates, satisfaction 1–5)
+- Sites & network (ISP, bandwidth, backup link, firewall make/model/firmware/support expiry, who manages it)
+- DNS & domains (DNS host, registrar, who can change records, mail filtering, who sends mail as them)
+- Security & resilience (incidents, cyber insurance, EDR, backup and restore tests, DR, out-of-hours monitoring, AI use)
+- Industry (sector talking points to tick, plus open questions)
+- Issue log
+
+Grey italic text is prefilled from the discovery for the client to confirm: DNS host from NS records, email
+filtering from MX records, third-party senders from SPF, Azure presence and user counts.
+
+**What the answers feed into:**
+- Each open issue in the issue log becomes a roadmap item (impact sets the severity, priority sets the phase).
+- Expired or expiring firewall support, sites with a single internet connection, contracts renewing within six
+  months and providers rated 1–2 become findings.
+
+**The PowerPoint** (`reports/<customer>-presentation-<date>.pptx`) covers:
+- Title and agenda
+- What we heard (working well / challenges)
+- Industry context
+- Business priorities
+- Environment at a glance
+- Providers, connectivity and DNS
+- Key findings (native, editable chart)
+- Top risks
+- Savings
+- Hardening scorecard
+- AI readiness
+- Issue log
+- Roadmap (now / next / later)
+- Recommended next steps
+- Appendix (sources and data gaps)
+
+Each slide has speaker notes with the detail. Pass `--template your-company.pptx` (or set it with
+`estate config`) to use your own master slides and fonts. Without workshop data, the "what we heard" slides
+show prompts to fill in, so the deck also works as a pre-workshop agenda.
 
 ## Customer pricing
 

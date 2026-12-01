@@ -91,7 +91,7 @@ def test_pipeline_end_to_end(tmp_path):
     eng.write_json("m365.json", build_snapshot())
     findings = pipeline.analyze(eng)
     assert findings and eng.has("findings.json")
-    xlsx, md = pipeline.report(eng)
+    xlsx, md, pptx = pipeline.report(eng)
     assert xlsx.exists() and xlsx.stat().st_size > 5000
     assert "Roadmap" in md.read_text()
 

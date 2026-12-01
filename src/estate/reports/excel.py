@@ -105,7 +105,7 @@ def _summary_lines(customer: str, currency: str, snaps: dict[str, dict[str, Any]
         (f"Identified annual saving ({currency}, indicative)", rm.annual_saving),
     ]
     order = ["Licensing", "Security", "Identity", "Applications", "Collaboration", "Email", "Devices",
-             "Detection & response", "AI", "Azure Cost", "Azure Security", "Azure Resilience", "Azure Lifecycle",
+             "Detection & response", "AI", "Client priorities", "Network", "Providers", "Azure Cost", "Azure Security", "Azure Resilience", "Azure Lifecycle",
              "Azure AI", "Data gaps"]
     for area in sorted({f.area for f in rm.findings}, key=lambda a: order.index(a) if a in order else len(order)):
         sev = rm.by_severity(area)
@@ -116,7 +116,7 @@ def _summary_lines(customer: str, currency: str, snaps: dict[str, dict[str, Any]
 
 
 def build_workbook(path: Path, customer: str, currency: str, snaps: dict[str, dict[str, Any]],
-                   findings: list[Finding]) -> Path:
+                   findings: list[Finding], discovery: dict[str, Any] | None = None) -> Path:
     rm = Roadmap(findings)
     wb = Workbook()
     ws = wb.active
@@ -176,6 +176,8 @@ def build_workbook(path: Path, customer: str, currency: str, snaps: dict[str, di
             for o in rm.opportunities()),
            severity_col="Top severity", money_cols=[f"Monthly saving ({currency})"])
 
+    if discovery:
+        _discovery_sheets(wb, discovery)
     if snaps.get("m365"):
         _m365_sheets(wb, snaps["m365"])
     if snaps.get("azure"):
@@ -275,3 +277,28 @@ def _azure_sheets(wb: Workbook, az: dict[str, Any]) -> None:
                  s.get("sku"), s.get("publicNetwork"), s.get("localAuthDisabled"),
                  [f"{d.get('name')} ({d.get('model')} {d.get('version') or ''})".strip() for d in s.get("deployments", [])]]
                 for s in ai))
+
+
+def _discovery_sheets(wb: Workbook, disc: dict[str, Any]) -> None:
+    if disc.get("issues"):
+        _sheet(wb, "Client issue log", ["#", "Issue", "Area", "Impact", "Priority", "Raised by", "Date raised", "Owner",
+                                        "Status", "Notes"],
+               ([i.get("id"), i.get("issue"), i.get("area"), i.get("impact"), i.get("priority"), i.get("raised_by"),
+                 i.get("date_raised"), i.get("owner"), i.get("status"), i.get("notes")] for i in disc["issues"]),
+               widths={"Issue": 60, "Notes": 40})
+    heard = [["Working well", w.get("area"), w.get("description"), w.get("raised_by"), None]
+             for w in disc.get("working_well", [])]
+    heard += [["Challenge", c.get("area"), c.get("description"), c.get("raised_by"), c.get("impact")]
+              for c in disc.get("challenges", [])]
+    if heard:
+        _sheet(wb, "What we heard", ["Type", "Area", "Description", "Raised by", "Impact"], heard,
+               widths={"Description": 80})
+    if disc.get("providers"):
+        _sheet(wb, "Providers", ["Service", "Provider", "Contact", "Contract end", "Annual cost", "Satisfaction", "Notes"],
+               ([p.get("service"), p.get("provider"), p.get("contact"), p.get("contract_end"), p.get("annual_cost"),
+                 p.get("satisfaction"), p.get("notes")] for p in disc["providers"]))
+    if disc.get("sites"):
+        keys = ["site", "users", "isp", "connection_type", "bandwidth", "backup_link", "firewall_vendor", "firewall_model",
+                "firmware_version", "firewall_support_expiry", "firewall_managed_by", "wi_fi", "notes"]
+        _sheet(wb, "Sites & network", [k.replace("_", " ").capitalize() for k in keys],
+               ([x.get(k) for k in keys] for x in disc["sites"]))

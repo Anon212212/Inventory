@@ -405,11 +405,12 @@ def _add_hardening(snap: dict[str, Any], rnd: random.Random, now: datetime, doma
                             "users_can_create_tenants": True, "allow_invites_from": "everyone",
                             "guest_role": "Limited access (default)", "email_verified_join": False},
         "email_dns": [
-            {"domain": domain, "mx": [f"{domain.replace('.', '-')}.mail.protection.outlook.com"], "m365_mx": True,
+            {"domain": domain, "ns": ["ns1.blacknight.com", "ns2.blacknight.com"],
+             "mx": [f"{domain.replace('.', '-')}.mail.protection.outlook.com"], "m365_mx": True,
              "spf": "v=spf1 include:spf.protection.outlook.com include:sendgrid.net ~all", "spf_records": 1,
              "spf_all": "~all", "dmarc": "v=DMARC1; p=none; rua=mailto:dmarc@" + domain, "dmarc_policy": "none",
              "dmarc_pct": 100, "dmarc_rua": True, "dkim_m365": False},
-            {"domain": "demo-customer-old.example", "mx": [], "m365_mx": False, "spf": None, "spf_records": 0,
+            {"domain": "demo-customer-old.example", "ns": ["ns1.webagency-hosting.example"], "mx": [], "m365_mx": False, "spf": None, "spf_records": 0,
              "spf_all": None, "dmarc": None, "dmarc_policy": None, "dmarc_pct": 100, "dmarc_rua": False,
              "dkim_m365": False},
         ],
@@ -432,3 +433,100 @@ def _add_hardening(snap: dict[str, Any], rnd: random.Random, now: datetime, doma
                  "app_credentials", "email_dns", "sharepoint", "intune_devices", "entra_devices", "risky_users",
                  "incidents"):
         snap["sections"][name] = {"status": "ok"}
+
+
+def build_discovery() -> dict[str, Any]:
+    """Synthetic workshop answers (what an imported questionnaire looks like)."""
+    today = datetime.now(timezone.utc).date()
+
+    def d(days: int) -> str:
+        return (today + timedelta(days=days)).isoformat()
+
+    return {
+        "imported_at": datetime.now().isoformat(timespec="seconds"), "source_file": "questionnaire.xlsx (demo)",
+        "answers": {
+            "BC-01": "Legal & professional services",
+            "BC-02": "230 staff, planning to grow to 300 over two years",
+            "BC-03": "Dublin HQ and Cork office; most staff hybrid (3 days in office)",
+            "BC-04": "Practice management (cloud), document management (on-prem server), Sage accounts",
+            "BC-05": "GDPR; client audits against ISO 27001; Law Society guidance on cyber security",
+            "BC-06": "Win larger corporate clients (security questionnaires); retire on-prem servers; pilot AI for drafting",
+            "BC-07": "Two internal IT staff plus an MSP for out-of-hours and networking",
+            "BC-08": "Financial year ends 31 December; budget approved by managing partner in October",
+            "BC-09": "Managing partner, COO, IT manager",
+            "BC-10": "A clear 12-month plan the partners can approve, with costs",
+            "DNS-01": "Blacknight - login held by the former IT manager", "DNS-02": "Blacknight, domains renew in March",
+            "DNS-03": "Only the MSP; not sure if MFA is on", "DNS-04": "None besides Microsoft 365",
+            "DNS-05": "Practice management system and marketing (SendGrid)", "DNS-06": "Web agency hosts the website",
+            "SQ-01": "Partner's mailbox compromised in 2025 - fake invoice sent to a client, caught in time",
+            "SQ-02": "Insurer requires MFA everywhere and EDR before the next renewal in May",
+            "SQ-03": "Microsoft Defender on laptops; servers have an older AV product",
+            "SQ-04": "Nightly server backup to NAS; Microsoft 365 not backed up; restore never tested",
+            "SQ-05": "No formal DR plan", "SQ-06": "Nobody out of hours",
+            "SQ-07": "Annual training video, no phishing simulation", "SQ-08": "SSL VPN on the firewall",
+            "SQ-09": "No", "SQ-10": "Some fee earners use ChatGPT; no AI policy yet",
+        },
+        "questions": {},
+        "working_well": [
+            {"area": "Support / service", "description": "Internal IT team is responsive and knows the business", "raised_by": "COO"},
+            {"area": "Microsoft 365", "description": "Teams has worked well for hybrid working and client calls", "raised_by": "Managing partner"},
+            {"area": "Applications", "description": "Cloud practice management system is reliable", "raised_by": "IT manager"},
+        ],
+        "challenges": [
+            {"area": "Identity & security", "description": "Client security questionnaires are hard to answer with evidence", "impact": "High", "raised_by": "COO"},
+            {"area": "Network & connectivity", "description": "Cork office loses internet a few times a month and work stops", "impact": "High", "raised_by": "Office manager"},
+            {"area": "End-user / devices", "description": "Laptops are slow and inconsistent; no standard build", "impact": "Medium", "raised_by": "Fee earners"},
+            {"area": "Servers & cloud", "description": "Document management server is ageing and hard to access remotely", "impact": "Medium", "raised_by": "IT manager"},
+            {"area": "AI & data", "description": "Partners want to use AI but worry about client confidentiality", "impact": "Medium", "raised_by": "Managing partner"},
+        ],
+        "providers": [
+            {"service": "IT support / managed service provider", "provider": "Acme Managed IT", "contact": "Account manager",
+             "contract_end": d(110), "annual_cost": 38000, "satisfaction": 2, "notes": "Slow response on network issues", "detected": None},
+            {"service": "Microsoft licensing partner (CSP / EA)", "provider": "Acme Managed IT", "contract_end": d(150),
+             "satisfaction": 3, "contact": None, "annual_cost": None, "notes": "Annual CSP commitment", "detected": None},
+            {"service": "Internet (ISP) - main site", "provider": "Eir Business", "contract_end": d(400), "satisfaction": 4,
+             "contact": None, "annual_cost": None, "notes": None, "detected": None},
+            {"service": "Telephony / Teams Phone", "provider": "Legacy on-prem PBX (Mitel)", "contract_end": d(60),
+             "satisfaction": 2, "contact": None, "annual_cost": 9000, "notes": "Considering Teams Phone", "detected": None},
+            {"service": "DNS hosting", "provider": "Blacknight", "contract_end": None, "satisfaction": None, "contact": None,
+             "annual_cost": None, "notes": None, "detected": "Detected from NS records: Blacknight"},
+        ],
+        "sites": [
+            {"site": "Dublin HQ", "users": 170, "isp": "Eir Business", "connection_type": "Fibre", "bandwidth": "1 Gbps",
+             "backup_link": "Vodafone 5G", "firewall_vendor": "Fortinet", "firewall_model": "FortiGate 100F",
+             "firmware_version": "7.2.8", "firewall_support_expiry": d(300), "firewall_managed_by": "Acme Managed IT",
+             "wi_fi": "Meraki", "notes": None},
+            {"site": "Cork office", "users": 60, "isp": "Local wireless ISP", "connection_type": "Fixed wireless",
+             "bandwidth": "100 Mbps", "backup_link": None, "firewall_vendor": "SonicWall", "firewall_model": "TZ400",
+             "firmware_version": "6.5", "firewall_support_expiry": d(-200), "firewall_managed_by": "Acme Managed IT",
+             "wi_fi": "Consumer router", "notes": "Outages a few times per month"},
+        ],
+        "issues": [
+            {"id": 1, "issue": "Cork office internet outages stop work several times a month", "area": "Network & connectivity",
+             "impact": "High", "priority": "High", "raised_by": "Office manager", "date_raised": d(-3), "owner": None,
+             "status": "Open", "notes": None},
+            {"id": 2, "issue": "Need evidence for client ISO 27001 security questionnaires", "area": "Identity & security",
+             "impact": "High", "priority": "High", "raised_by": "COO", "date_raised": d(-3), "owner": "COO",
+             "status": "Open", "notes": "Two tenders due next quarter"},
+            {"id": 3, "issue": "Remote access to document management is slow over VPN", "area": "Servers & cloud",
+             "impact": "Medium", "priority": "Medium", "raised_by": "Fee earners", "date_raised": d(-3), "owner": None,
+             "status": "Open", "notes": None},
+            {"id": 4, "issue": "Agree an AI acceptable-use policy before wider ChatGPT use", "area": "AI & data",
+             "impact": "Medium", "priority": "Low", "raised_by": "Managing partner", "date_raised": d(-3), "owner": None,
+             "status": "Open", "notes": None},
+        ],
+        "industry": {
+            "label": "Legal & professional services",
+            "selected_points": [
+                {"point": "Client confidentiality and privilege - data loss is reputational as well as regulatory", "comment": None},
+                {"point": "Business email compromise targeting client funds and conveyancing transactions",
+                 "comment": "Happened to us in 2025"},
+                {"point": "Clients and panels demanding security questionnaires and certifications (ISO 27001, Cyber Essentials)",
+                 "comment": "Biggest commercial driver"},
+                {"point": "Using generative AI for drafting and research without exposing client data", "comment": None},
+            ],
+            "answers": {"IND-01": "Corporate clients pushing security requirements down to their law firms",
+                        "IND-02": "Insurers tightening cyber cover; clients asking for ISO 27001",
+                        "IND-03": "Larger firms piloting AI drafting tools and client portals"},
+        },
+    }

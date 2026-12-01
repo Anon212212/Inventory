@@ -175,5 +175,5 @@ def test_azure_collector_cost_gap(tmp_path):
     findings = {f.id: f for f in pipeline.analyze(eng)}
     gaps = findings["GAP-001"].items
     assert {"Azure"} == {g["source"] for g in gaps}
-    xlsx, md = pipeline.report(eng)  # Azure-only engagement must still report
+    xlsx, md, pptx = pipeline.report(eng)  # Azure-only engagement must still report
     assert xlsx.exists() and "Azure" in md.read_text()

@@ -39,7 +39,8 @@ class Engagement:
     path: Path
 
     @classmethod
-    def create(cls, customer: str, currency: str = "USD", root: Path | None = None) -> "Engagement":
+    def create(cls, customer: str, currency: str = "USD", root: Path | None = None,
+               industry: str | None = None) -> "Engagement":
         root = root or engagements_root()
         path = root / slugify(customer)
         if (path / "engagement.json").exists():
@@ -49,6 +50,7 @@ class Engagement:
         eng.write_json("engagement.json", {
             "customer": customer,
             "currency": currency,
+            "industry": industry,
             "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         })
         return eng
@@ -75,6 +77,12 @@ class Engagement:
     @property
     def currency(self) -> str:
         return self.meta.get("currency", "USD")
+
+    def update_meta(self, **values: Any) -> dict[str, Any]:
+        meta = self.meta
+        meta.update({k: v for k, v in values.items() if v is not None})
+        self.write_json("engagement.json", meta)
+        return meta
 
     def prices(self) -> dict[str, float]:
         prices = dict(catalog.LIST_PRICES_USD)

@@ -38,6 +38,7 @@ def check_domain(domain: str, resolver=None) -> dict[str, Any]:
     r = resolver or _resolver()
     result: dict[str, Any] = {"domain": domain}
     try:
+        ns = _query(r, domain, "NS")
         mx = _query(r, domain, "MX")
         txt = _query(r, domain, "TXT")
         dmarc = [t for t in _query(r, f"_dmarc.{domain}", "TXT") if t.lower().startswith("v=dmarc1")]
@@ -48,6 +49,7 @@ def check_domain(domain: str, resolver=None) -> dict[str, Any]:
         return result
     spf = [t for t in txt if t.lower().startswith("v=spf1")]
     result.update({
+        "ns": [n.lower() for n in ns],
         "mx": [m.split()[-1].lower() for m in mx],
         "m365_mx": any("mail.protection.outlook.com" in m.lower() for m in mx),
         "spf": spf[0] if len(spf) == 1 else (spf or None),

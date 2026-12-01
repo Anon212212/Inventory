@@ -17,6 +17,7 @@ class Context:
     now: datetime
     inactive_days: int = 90
     azure: dict[str, Any] = field(default_factory=dict)  # Azure snapshot ({} if not collected)
+    discovery: dict[str, Any] = field(default_factory=dict)  # imported workshop questionnaire ({} if none)
 
     @property
     def sku_by_id(self) -> dict[str, dict[str, Any]]:
@@ -33,9 +34,9 @@ Rule = Callable[[Context], list[Finding]]
 
 
 def all_rules() -> list[Rule]:
-    from . import ai, azure, gaps, hardening, identity, licensing, security
+    from . import ai, azure, client, gaps, hardening, identity, licensing, security
     return [*licensing.RULES, *security.RULES, *identity.RULES, *hardening.RULES, *ai.RULES, *azure.RULES,
-            *gaps.RULES]
+            *client.RULES, *gaps.RULES]
 
 
 def run_rules(ctx: Context, rules: list[Rule] | None = None) -> list[Finding]:

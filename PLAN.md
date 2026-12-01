@@ -71,6 +71,17 @@ Cost Management (spend by service per month), Azure Backup coverage, AI services
 - [ ] VM utilisation from Azure Monitor where Advisor has no data
 - [ ] Arc-enabled servers (bridges into on-prem inventory)
 
+### Client workshop & presentation ✅ (first cut)
+- Discovery questionnaire (Excel) prefilled from detection; import feeds findings and the deck
+- Issue log -> roadmap; firewall support, single ISP, renewals and provider satisfaction findings
+- Client PowerPoint with native charts, speaker notes and optional company template
+
+**Next steps:**
+- [ ] Try the deck with your company template and adjust layouts/colours
+- [ ] Optional ISP detection from sign-in IPs (needs an IP-to-ASN lookup; consider privacy before sending IPs out)
+- [ ] Costed proposal slide (map opportunities to your service catalogue and day rates)
+- [ ] Before/after comparison when the review is re-run
+
 ### Phase 3: On-prem
 A collector run from a laptop/VM inside the customer network.
 1. Active Directory (LDAP): computers + OS versions (end-of-life servers), stale accounts, privileged groups,

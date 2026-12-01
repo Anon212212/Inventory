@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 
+from pathlib import Path
+
 import click
 
 from . import __version__, pipeline
@@ -36,9 +38,10 @@ def main() -> None:
 @click.argument("customer")
 @click.option("--currency", default="USD", show_default=True, help="Currency label for savings (prices are USD list "
               "by default - add prices.json to the engagement to use customer pricing).")
-def new(customer: str, currency: str) -> None:
+@click.option("--industry", help="Industry/sector, e.g. legal, financial, manufacturing, healthcare, retail.")
+def new(customer: str, currency: str, industry: str | None) -> None:
     """Create an engagement folder for CUSTOMER."""
-    eng = Engagement.create(customer, currency=currency.upper())
+    eng = Engagement.create(customer, currency=currency.upper(), industry=industry)
     click.echo(f"Created {eng.path}")
 
 
@@ -140,13 +143,69 @@ def analyze(engagement: str, inactive_days: int) -> None:
 
 @main.command()
 @click.argument("engagement")
-def report(engagement: str) -> None:
-    """Build the Excel workbook and Markdown summary."""
+@click.option("--industry", help="Industry/sector (seeds questionnaire talking points and the industry slide).")
+@click.option("--company", help="Your company name, shown on the presentation.")
+@click.option("--brand", help="Brand colour for the presentation, hex e.g. 0B5394.")
+@click.option("--template", type=click.Path(exists=True, dir_okay=False), help="Company PowerPoint template (.pptx).")
+@click.option("--currency", help="Currency label for savings.")
+def config(engagement: str, industry, company, brand, template, currency) -> None:
+    """Set engagement details used by the questionnaire and presentation."""
     eng = Engagement.open(engagement)
-    if not eng.has("findings.json"):
-        pipeline.analyze(eng)
-    xlsx, md = pipeline.report(eng)
-    click.echo(f"Workbook: {xlsx}\nSummary:  {md}")
+    meta = eng.update_meta(industry=industry, company=company, brand=brand.lstrip("#") if brand else None,
+                           template=str(Path(template).resolve()) if template else None,
+                           currency=currency.upper() if currency else None)
+    for k in ("customer", "industry", "company", "brand", "template", "currency"):
+        if meta.get(k):
+            click.echo(f"{k:10} {meta[k]}")
+
+
+@main.command()
+@click.argument("engagement")
+@click.option("--force", is_flag=True, help="Overwrite an existing questionnaire.xlsx.")
+def questionnaire(engagement: str, force: bool) -> None:
+    """Create the discovery workshop questionnaire (prefilled with detected data)."""
+    from . import questionnaire as q
+    eng = Engagement.open(engagement)
+    path = eng.path / "questionnaire.xlsx"
+    if path.exists() and not force:
+        raise click.ClickException(f"{path} already exists (use --force to overwrite - answers would be lost)")
+    snaps = {src: eng.read_json(f"{src}.json") for src in pipeline.SOURCES if eng.has(f"{src}.json")}
+    q.build(path, eng.customer, snaps, eng.meta)
+    click.echo(f"Questionnaire: {path}\nFill it in during the workshop, then run: estate import-questionnaire \"{engagement}\"")
+
+
+@main.command("import-questionnaire")
+@click.argument("engagement")
+@click.argument("path", required=False, type=click.Path(exists=True, dir_okay=False))
+def import_questionnaire(engagement: str, path: str | None) -> None:
+    """Import a completed questionnaire (default: the engagement's questionnaire.xlsx)."""
+    from . import questionnaire as q
+    eng = Engagement.open(engagement)
+    src = Path(path) if path else eng.path / "questionnaire.xlsx"
+    if not src.exists():
+        raise click.ClickException(f"No questionnaire at {src}. Create one with: estate questionnaire \"{engagement}\"")
+    disc = q.load(src)
+    eng.write_json("discovery.json", disc)
+    industry = disc["industry"].get("label")
+    if industry and industry != "Other":
+        eng.update_meta(industry=industry)
+    click.echo(f"Imported: {len(disc['working_well'])} working well, {len(disc['challenges'])} challenges, "
+               f"{len(disc['issues'])} issues, {len(disc['providers'])} providers, {len(disc['sites'])} sites, "
+               f"{sum(1 for v in disc['answers'].values() if v)} answers")
+
+
+@main.command()
+@click.argument("engagement")
+@click.option("--company", help="Your company name for the presentation (or set with `estate config`).")
+@click.option("--brand", help="Brand colour hex for the presentation, e.g. 0B5394.")
+@click.option("--template", type=click.Path(exists=True, dir_okay=False), help="Company PowerPoint template (.pptx).")
+def report(engagement: str, company: str | None, brand: str | None, template: str | None) -> None:
+    """Build the Excel workbook, Markdown summary and client PowerPoint."""
+    eng = Engagement.open(engagement)
+    pipeline.analyze(eng)
+    xlsx, md, pptx = pipeline.report(eng, company=company, brand=brand.lstrip("#") if brand else None,
+                                     template=Path(template) if template else None)
+    click.echo(f"Workbook:     {xlsx}\nSummary:      {md}\nPresentation: {pptx}")
 
 
 @main.command()
@@ -158,12 +217,19 @@ def demo(name: str) -> None:
         eng = Engagement.create(name, currency="USD")
     except FileExistsError:
         eng = Engagement.open(name)
+    from . import questionnaire as q
+    from .demo import build_discovery
+    eng.update_meta(industry="Legal & professional services", company="Your Company")
     eng.write_json("m365.json", build_snapshot())
     eng.write_json("azure.json", build_azure_snapshot())
+    snaps = {"m365": eng.read_json("m365.json"), "azure": eng.read_json("azure.json")}
+    q.build(eng.path / "questionnaire.xlsx", eng.customer, snaps, eng.meta)
+    eng.write_json("discovery.json", build_discovery())
     findings = pipeline.analyze(eng)
     _summary(eng, findings)
-    xlsx, md = pipeline.report(eng)
-    click.echo(f"\nWorkbook: {xlsx}\nSummary:  {md}")
+    xlsx, md, pptx = pipeline.report(eng)
+    click.echo(f"\nWorkbook:      {xlsx}\nSummary:       {md}\nPresentation:  {pptx}"
+               f"\nQuestionnaire: {eng.path / 'questionnaire.xlsx'} (blank, prefilled - demo answers are in discovery.json)")
 
 
 if __name__ == "__main__":  # pragma: no cover
